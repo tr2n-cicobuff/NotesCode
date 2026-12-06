@@ -1,9 +1,15 @@
 #pragma once
 
 #include <QPlainTextEdit>
+#include <QList>
+#include <QPair>
+#include <QTextDocument>
+#include <QTextEdit>
 #include <QString>
+#include <optional>
 
-class Highlighter;
+#include "editor/Highlighter.h"
+
 class QTimer;
 
 class TextEditor : public QPlainTextEdit
@@ -42,6 +48,28 @@ public:
 
     void appendAtEnd(const QString &text);
 
+    void indentSelection(bool unindent);
+    void toggleComment();
+
+    void setSearch(const QString &text, QTextDocument::FindFlags flags);
+
+    bool findNext(bool forward);
+
+    bool findFromSelectionStart();
+
+    bool replaceCurrent(const QString &with);
+
+    int replaceAll(const QString &with);
+
+    int matchCount() const { return m_matchCount; }
+    bool matchCountCapped() const { return m_matchCapped; }
+    static constexpr int kMaxHighlights = 5000;
+
+signals:
+
+    void searchChanged();
+public:
+
     int lineNumberAreaWidth() const;
     void lineNumberAreaPaintEvent(QPaintEvent *event);
 
@@ -59,8 +87,11 @@ private slots:
     void updateLineNumberArea(const QRect &rect, int dy);
     void highlightCurrentLine();
     void autosave();
+    void refreshSearch();
 
 private:
+
+    QPair<int, int> selectedBlockRange() const;
     bool isDarkPalette() const;
 
     QString m_path;
@@ -72,4 +103,10 @@ private:
     QWidget *m_lineNumberArea = nullptr;
     QTimer *m_saveTimer = nullptr;
     Highlighter *m_highlighter = nullptr;
+    QString m_searchText;
+    QTextDocument::FindFlags m_searchFlags;
+    QList<QTextEdit::ExtraSelection> m_searchSelections;
+    int m_matchCount = 0;
+    bool m_matchCapped = false;
+    std::optional<Highlighter::Language> m_language;
 };

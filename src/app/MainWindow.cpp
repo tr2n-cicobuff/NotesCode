@@ -16,6 +16,7 @@
 
 #include "app/Theme.h"
 #include "editor/EditorTabs.h"
+#include "editor/FindBar.h"
 #include "editor/TextEditor.h"
 #include "tasks/TaskList.h"
 #include "vault/FileTree.h"
@@ -58,7 +59,18 @@ void MainWindow::setupUi()
         statusBar()->showMessage(text, 5000);
     });
 
-    m_tabs = new EditorTabs(m_splitter);
+    auto *rightPane = new QWidget(m_splitter);
+    auto *rightLayout = new QVBoxLayout(rightPane);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(0);
+    m_tabs = new EditorTabs(rightPane);
+    m_findBar = new FindBar(rightPane);
+    rightLayout->addWidget(m_tabs, 1);
+    rightLayout->addWidget(m_findBar);
+
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
+        m_findBar->setEditor(m_tabs->currentEditor());
+    });
     m_tabs->setDocumentMode(true);
     m_tabs->setWelcomePage(createWelcomePage(), tr("Welcome"));
 
@@ -76,7 +88,7 @@ void MainWindow::setupUi()
 
     m_splitter->setChildrenCollapsible(false);
     m_leftStack->setMinimumWidth(140);
-    m_tabs->setMinimumWidth(240);
+    rightPane->setMinimumWidth(240);
 
     setCentralWidget(m_splitter);
 
@@ -134,6 +146,30 @@ void MainWindow::setupMenus()
     quitAction->setShortcut(QKeySequence::Quit);
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
+    QMenu *editMenu = menuBar()->addMenu(tr("&Edit"));
+
+    QAction *findAction = editMenu->addAction(tr("Find..."));
+    findAction->setShortcut(QKeySequence::Find);
+    connect(findAction, &QAction::triggered, this, &MainWindow::showFind);
+
+    QAction *replaceAction = editMenu->addAction(tr("Replace..."));
+    replaceAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_H));
+    connect(replaceAction, &QAction::triggered, this, &MainWindow::showReplace);
+
+    QAction *findNextAction = editMenu->addAction(tr("Find next"));
+    findNextAction->setShortcut(QKeySequence(Qt::Key_F3));
+    connect(findNextAction, &QAction::triggered, this, &MainWindow::findNext);
+
+    QAction *findPreviousAction = editMenu->addAction(tr("Find previous"));
+    findPreviousAction->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F3));
+    connect(findPreviousAction, &QAction::triggered, this, &MainWindow::findPrevious);
+
+    editMenu->addSeparator();
+
+    QAction *commentAction = editMenu->addAction(tr("Toggle comment"));
+    commentAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Slash));
+    connect(commentAction, &QAction::triggered, this, &MainWindow::toggleComment);
+
     QMenu *tasksMenu = menuBar()->addMenu(tr("&Tasks"));
 
     QAction *makeTaskAction = tasksMenu->addAction(tr("Make task from selection"));
@@ -159,6 +195,37 @@ void MainWindow::setupMenus()
     m_darkThemeAction->setCheckable(true);
     m_darkThemeAction->setChecked(m_settings.darkTheme());
     connect(m_darkThemeAction, &QAction::toggled, this, &MainWindow::setDarkTheme);
+}
+
+void MainWindow::showFind()
+{
+    m_findBar->setEditor(m_tabs->currentEditor());
+    m_findBar->open(false);
+}
+
+void MainWindow::showReplace()
+{
+    m_findBar->setEditor(m_tabs->currentEditor());
+    m_findBar->open(true);
+}
+
+void MainWindow::findNext()
+{
+    m_findBar->setEditor(m_tabs->currentEditor());
+    m_findBar->findNext(true);
+}
+
+void MainWindow::findPrevious()
+{
+    m_findBar->setEditor(m_tabs->currentEditor());
+    m_findBar->findNext(false);
+}
+
+void MainWindow::toggleComment()
+{
+    if (TextEditor *editor = m_tabs->currentEditor()) {
+        editor->toggleComment();
+    }
 }
 
 void MainWindow::makeTask()

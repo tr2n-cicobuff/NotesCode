@@ -1,5 +1,8 @@
 #include "TextEditor.h"
 
+#include <climits>
+#include <QPair>
+
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -66,6 +69,8 @@ TextEditor::TextEditor(QWidget *parent)
     });
     connect(m_saveTimer, &QTimer::timeout, this, &TextEditor::autosave);
 
+    connect(document(), &QTextDocument::contentsChanged, this, &TextEditor::refreshSearch);
+
     updateLineNumberAreaWidth();
     highlightCurrentLine();
 }
@@ -126,8 +131,9 @@ TextEditor::LoadResult TextEditor::load(const QString &path)
 
     delete m_highlighter;
     m_highlighter = nullptr;
-    if (suffix == QLatin1String("md") || suffix == QLatin1String("markdown")) {
-        m_highlighter = new Highlighter(document(), Highlighter::Language::Markdown, isDarkPalette());
+    m_language = Highlighter::languageForSuffix(suffix);
+    if (m_language) {
+        m_highlighter = new Highlighter(document(), *m_language, isDarkPalette());
     }
 
     return LoadResult::Ok;
@@ -197,7 +203,19 @@ void TextEditor::keyPressEvent(QKeyEvent *event)
                && (line[indentLength] == QLatin1Char(' ') || line[indentLength] == QLatin1Char('\t'))) {
             ++indentLength;
         }
-        const QString indent = line.left(indentLength);
+        QString indent = line.left(indentLength);
+
+        if (m_language && *m_language != Highlighter::Language::Markdown) {
+            QString before = line.left(cursor.positionInBlock());
+            while (before.endsWith(QLatin1Char(' ')) || before.endsWith(QLatin1Char('\t'))) {
+                before.chop(1);
+            }
+            const bool opensBlock = before.endsWith(QLatin1Char('{'))
+                || (*m_language == Highlighter::Language::Python && before.endsWith(QLatin1Char(':')));
+            if (opensBlock && !cursor.hasSelection()) {
+                indent += QString(kTabSize, QLatin1Char(' '));
+            }
+        }
 
         QPlainTextEdit::keyPressEvent(event);
         textCursor().insertText(indent);
@@ -205,15 +223,133 @@ void TextEditor::keyPressEvent(QKeyEvent *event)
     }
 
     if (event->key() == Qt::Key_Tab && event->modifiers() == Qt::NoModifier) {
+        const QTextCursor cursor = textCursor();
 
-        if (!textCursor().hasSelection()) {
-            const int column = textCursor().positionInBlock();
+        if (cursor.hasSelection()) {
+            indentSelection(false);
+        } else {
+            const int column = cursor.positionInBlock();
             textCursor().insertText(QString(kTabSize - column % kTabSize, QLatin1Char(' ')));
         }
         return;
     }
 
+    if (event->key() == Qt::Key_Backtab) {
+        indentSelection(true);
+        return;
+    }
+
     QPlainTextEdit::keyPressEvent(event);
+}
+
+QPair<int, int> TextEditor::selectedBlockRange() const
+{
+    const QTextCursor cursor = textCursor();
+    const int first = document()->findBlock(cursor.selectionStart()).blockNumber();
+    int last = document()->findBlock(cursor.selectionEnd()).blockNumber();
+
+    if (cursor.hasSelection() && last > first
+        && cursor.selectionEnd() == document()->findBlockByNumber(last).position()) {
+        --last;
+    }
+    return {first, last};
+}
+
+void TextEditor::indentSelection(bool unindent)
+{
+    const QPair<int, int> range = selectedBlockRange();
+
+    QTextCursor edit = textCursor();
+    edit.beginEditBlock();
+    for (int number = range.first; number <= range.second; ++number) {
+        QTextCursor lineCursor(document()->findBlockByNumber(number));
+        if (unindent) {
+            const QString text = lineCursor.block().text();
+            int remove = 0;
+            if (text.startsWith(QLatin1Char('\t'))) {
+                remove = 1;
+            } else {
+                while (remove < kTabSize && remove < text.size() && text[remove] == QLatin1Char(' ')) {
+                    ++remove;
+                }
+            }
+            lineCursor.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor, remove);
+            lineCursor.removeSelectedText();
+        } else if (!lineCursor.block().text().isEmpty()) {
+            lineCursor.insertText(QString(kTabSize, QLatin1Char(' ')));
+        }
+    }
+    edit.endEditBlock();
+}
+
+void TextEditor::toggleComment()
+{
+    if (!m_language) {
+        return;
+    }
+    const QString marker = Highlighter::lineCommentPrefix(*m_language);
+    if (marker.isEmpty()) {
+        return;
+    }
+    const QPair<int, int> range = selectedBlockRange();
+
+    bool allCommented = true;
+    bool anyText = false;
+    for (int number = range.first; number <= range.second; ++number) {
+        const QString trimmed = document()->findBlockByNumber(number).text().trimmed();
+        if (trimmed.isEmpty()) {
+            continue;
+        }
+        anyText = true;
+        if (!trimmed.startsWith(marker)) {
+            allCommented = false;
+            break;
+        }
+    }
+    if (!anyText) {
+        return;
+    }
+
+    int minIndent = INT_MAX;
+    for (int number = range.first; number <= range.second; ++number) {
+        const QString text = document()->findBlockByNumber(number).text();
+        if (text.trimmed().isEmpty()) {
+            continue;
+        }
+        int indent = 0;
+        while (indent < text.size() && text[indent].isSpace()) {
+            ++indent;
+        }
+        minIndent = qMin(minIndent, indent);
+    }
+
+    QTextCursor edit = textCursor();
+    edit.beginEditBlock();
+    for (int number = range.first; number <= range.second; ++number) {
+        QTextBlock block = document()->findBlockByNumber(number);
+        const QString text = block.text();
+        if (text.trimmed().isEmpty()) {
+            continue;
+        }
+        QTextCursor lineCursor(block);
+        if (allCommented) {
+            int pos = 0;
+            while (pos < text.size() && text[pos].isSpace()) {
+                ++pos;
+            }
+            int length = marker.size();
+            if (pos + length < text.size() && text[pos + length] == QLatin1Char(' ')) {
+                ++length;
+            }
+            lineCursor.setPosition(block.position() + pos);
+            lineCursor.setPosition(block.position() + pos + length, QTextCursor::KeepAnchor);
+            lineCursor.removeSelectedText();
+        } else {
+            lineCursor.setPosition(block.position() + minIndent);
+            lineCursor.insertText(marker + QLatin1Char(' '));
+        }
+    }
+    edit.endEditBlock();
 }
 
 int TextEditor::lineNumberAreaWidth() const
@@ -281,16 +417,130 @@ void TextEditor::highlightCurrentLine()
 {
 
     QList<QTextEdit::ExtraSelection> selections;
+
+    selections = m_searchSelections;
     if (!isReadOnly()) {
         QTextEdit::ExtraSelection selection;
         selection.format.setBackground(palette().color(QPalette::AlternateBase));
         selection.format.setProperty(QTextFormat::FullWidthSelection, true);
         selection.cursor = textCursor();
         selection.cursor.clearSelection();
-        selections.append(selection);
+        selections.prepend(selection);
     }
     setExtraSelections(selections);
     m_lineNumberArea->update();
+}
+
+void TextEditor::setSearch(const QString &text, QTextDocument::FindFlags flags)
+{
+    m_searchText = text;
+    m_searchFlags = flags;
+    refreshSearch();
+}
+
+void TextEditor::refreshSearch()
+{
+    m_searchSelections.clear();
+    m_matchCount = 0;
+    m_matchCapped = false;
+
+    if (!m_searchText.isEmpty()) {
+        QTextEdit::ExtraSelection selection;
+        selection.format.setBackground(isDarkPalette() ? QColor("#5E5320") : QColor("#F6E7A6"));
+
+        QTextCursor cursor(document());
+        while (true) {
+
+            cursor = document()->find(m_searchText, cursor, m_searchFlags);
+            if (cursor.isNull()) {
+                break;
+            }
+            if (m_matchCount == kMaxHighlights) {
+                m_matchCapped = true;
+                break;
+            }
+            ++m_matchCount;
+            selection.cursor = cursor;
+            m_searchSelections.append(selection);
+        }
+    }
+    highlightCurrentLine();
+    emit searchChanged();
+}
+
+bool TextEditor::findNext(bool forward)
+{
+    if (m_searchText.isEmpty()) {
+        return false;
+    }
+    QTextDocument::FindFlags flags = m_searchFlags;
+    if (!forward) {
+        flags |= QTextDocument::FindBackward;
+    }
+
+    QTextCursor found = document()->find(m_searchText, textCursor(), flags);
+    if (found.isNull()) {
+
+        QTextCursor edge(document());
+        if (!forward) {
+            edge.movePosition(QTextCursor::End);
+        }
+        found = document()->find(m_searchText, edge, flags);
+    }
+    if (found.isNull()) {
+        return false;
+    }
+    setTextCursor(found);
+    return true;
+}
+
+bool TextEditor::findFromSelectionStart()
+{
+    QTextCursor cursor = textCursor();
+    cursor.setPosition(cursor.selectionStart());
+    setTextCursor(cursor);
+    return findNext(true);
+}
+
+bool TextEditor::replaceCurrent(const QString &with)
+{
+    if (m_searchText.isEmpty()) {
+        return false;
+    }
+
+    const Qt::CaseSensitivity cs = (m_searchFlags & QTextDocument::FindCaseSensitively)
+                                       ? Qt::CaseSensitive
+                                       : Qt::CaseInsensitive;
+    QTextCursor cursor = textCursor();
+    const bool selectionIsMatch = cursor.hasSelection()
+        && QString::compare(cursor.selectedText(), m_searchText, cs) == 0;
+    if (selectionIsMatch) {
+        cursor.insertText(with);
+        setTextCursor(cursor);
+    }
+    findNext(true);
+    return selectionIsMatch;
+}
+
+int TextEditor::replaceAll(const QString &with)
+{
+    if (m_searchText.isEmpty()) {
+        return 0;
+    }
+    int count = 0;
+    QTextCursor cursor(document());
+    cursor.beginEditBlock();
+    QTextCursor position(document());
+    while (true) {
+        position = document()->find(m_searchText, position, m_searchFlags);
+        if (position.isNull()) {
+            break;
+        }
+        position.insertText(with);
+        ++count;
+    }
+    cursor.endEditBlock();
+    return count;
 }
 
 bool TextEditor::isDarkPalette() const
@@ -307,7 +557,7 @@ void TextEditor::changeEvent(QEvent *event)
         if (m_highlighter) {
             m_highlighter->setDarkMode(isDarkPalette());
         }
-        highlightCurrentLine();
+        refreshSearch();
     }
 }
 

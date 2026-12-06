@@ -19,6 +19,7 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 - Non-text files open with the system's default app instead of being damaged
 - Import files and folders into the vault (menu, tree menu or drag and drop)
 - Tasks: turn selected text into a `- [ ]` item in `tasks.md` with a link back to the note, toggle checkboxes with one shortcut
+- Code editing: syntax highlighting for C/C++, Python and Java, block indent (Tab / Shift+Tab), comment toggle, find and replace
 
 ## Shortcuts
 
@@ -30,6 +31,10 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 | Ctrl+T | Make task from selection |
 | Ctrl+Enter | Toggle task done |
 | Ctrl+Shift+T | Open `tasks.md` |
+| Tab / Shift+Tab | Indent / unindent selected lines |
+| Ctrl+/ | Toggle line comment |
+| Ctrl+F / Ctrl+H | Find / replace |
+| F3 / Shift+F3 | Next / previous match |
 
 ## Build
 
@@ -55,7 +60,6 @@ src/
 
 ## Roadmap
 
-- Code editor: syntax highlighting, find and replace
 - Side-by-side code and notes windows
 - Run code on desktop
 - Sync with a private GitHub repository (push, pull, conflict handling)

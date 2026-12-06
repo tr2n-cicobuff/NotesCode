@@ -4,13 +4,21 @@
 #include <QSyntaxHighlighter>
 #include <QTextCharFormat>
 #include <QVector>
+#include <optional>
 
 class Highlighter : public QSyntaxHighlighter
 {
 public:
     enum class Language {
-        Markdown
+        Markdown,
+        Cpp,
+        Python,
+        Java
     };
+
+    static std::optional<Language> languageForSuffix(const QString &suffix);
+
+    static QString lineCommentPrefix(Language language);
 
     Highlighter(QTextDocument *document, Language language, bool darkMode);
 
@@ -29,6 +37,9 @@ private:
 
     void buildRules();
     void buildMarkdownRules();
+    void buildCodeRules();
+
+    void highlightCode(const QString &text);
 
     bool highlightMarkdownFence(const QString &text);
 
@@ -37,4 +48,6 @@ private:
     QVector<Rule> m_rules;
     QTextCharFormat m_fenceFormat;
     QTextCharFormat m_codeBlockFormat;
+    QTextCharFormat m_stringFormat;
+    QTextCharFormat m_commentFormat;
 };

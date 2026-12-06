@@ -7,6 +7,7 @@
 
 class EditorTabs;
 class FileTree;
+class FindBar;
 class QAction;
 class QCloseEvent;
 class QLabel;
@@ -35,6 +36,12 @@ private slots:
     void chooseVault();
     void setDarkTheme(bool enabled);
 
+    void showFind();
+    void showReplace();
+    void findNext();
+    void findPrevious();
+    void toggleComment();
+
 private:
     void setupUi();
     void setupMenus();
@@ -50,6 +57,7 @@ private:
     QStackedWidget *m_leftStack = nullptr;
     QSplitter *m_splitter = nullptr;
     EditorTabs *m_tabs = nullptr;
+    FindBar *m_findBar = nullptr;
     QLabel *m_vaultLabel = nullptr;
     QAction *m_darkThemeAction = nullptr;
     QList<QAction *> m_vaultActions;

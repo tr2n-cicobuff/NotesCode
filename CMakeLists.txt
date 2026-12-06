@@ -25,6 +25,8 @@ qt_add_executable(NotesCode
     src/editor/TextEditor.cpp
     src/editor/Highlighter.h
     src/editor/Highlighter.cpp
+    src/editor/FindBar.h
+    src/editor/FindBar.cpp
     src/editor/EditorTabs.h
     src/editor/EditorTabs.cpp
     src/tasks/TaskList.h
