@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTabBar>
@@ -33,12 +34,117 @@ EditorTabs::EditorTabs(QWidget *parent)
     : QTabWidget(parent)
 {
 
+    tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(tabBar(), &QWidget::customContextMenuRequested, this, &EditorTabs::showTabMenu);
 }
 
-void EditorTabs::setWelcomePage(QWidget *page, const QString &title)
+void EditorTabs::showTabMenu(const QPoint &position)
+{
+    const int index = tabBar()->tabAt(position);
+    if (index < 0 || widget(index) == m_welcomePage) {
+        return;
+    }
+    QWidget *page = widget(index);
+    QMenu menu(this);
+    QAction *move = menu.addAction(tr("Move to other pane"));
+    if (menu.exec(tabBar()->mapToGlobal(position)) == move) {
+        emit moveToOtherPaneRequested(page);
+    }
+}
+
+int EditorTabs::fileCount() const
+{
+    return count() - (m_welcomePage && indexOf(m_welcomePage) >= 0 ? 1 : 0);
+}
+
+QList<QWidget *> EditorTabs::filePages() const
+{
+    QList<QWidget *> pages;
+    for (int i = 0; i < count(); ++i) {
+        if (widget(i) != m_welcomePage) {
+            pages.append(widget(i));
+        }
+    }
+    return pages;
+}
+
+void EditorTabs::tabInserted(int index)
+{
+    QTabWidget::tabInserted(index);
+    syncPlaceholder();
+}
+
+void EditorTabs::tabRemoved(int index)
+{
+    QTabWidget::tabRemoved(index);
+    syncPlaceholder();
+}
+
+void EditorTabs::syncPlaceholder()
+{
+    if (m_alwaysVisible || !m_welcomePage || m_syncing) {
+        return;
+    }
+    m_syncing = true;
+    const bool shown = indexOf(m_welcomePage) >= 0;
+    if (!shown && count() == 0) {
+        insertTab(0, m_welcomePage, m_welcomePage->windowTitle());
+    } else if (shown && count() > 1) {
+        removeTab(indexOf(m_welcomePage));
+        m_welcomePage->hide();
+    }
+    m_syncing = false;
+}
+
+QWidget *EditorTabs::takePage(int index)
+{
+    QWidget *page = widget(index);
+    if (!page || page == m_welcomePage) {
+        return nullptr;
+    }
+
+    disconnect(page, nullptr, this, nullptr);
+    if (auto *editor = qobject_cast<TextEditor *>(page)) {
+        disconnect(editor->document(), nullptr, this, nullptr);
+    }
+    removeTab(index);
+    return page;
+}
+
+void EditorTabs::adoptPage(QWidget *page)
+{
+    if (auto *editor = qobject_cast<TextEditor *>(page)) {
+        connectEditor(editor);
+    }
+    addTab(page, QString());
+    const int index = indexOf(page);
+    applyPath(index, pathOfTab(index));
+    addCloseButton(page);
+    setCurrentIndex(index);
+    page->setFocus();
+}
+
+void EditorTabs::connectEditor(TextEditor *editor)
+{
+
+    connect(editor, &TextEditor::saveFailed, this, [this](const QString &failedPath, const QString &error) {
+        emit message(tr("Could not save %1: %2").arg(QDir::toNativeSeparators(failedPath), error));
+    });
+
+    connect(editor->document(), &QTextDocument::modificationChanged, this, [this, editor] {
+        const int index = indexOf(editor);
+        if (index >= 0) {
+            updateTabText(index);
+        }
+    });
+}
+
+void EditorTabs::setWelcomePage(QWidget *page, const QString &title, bool alwaysVisible)
 {
 
     m_welcomePage = page;
+    m_alwaysVisible = alwaysVisible;
+    page->setWindowTitle(title);
     insertTab(0, page, title);
 }
 
@@ -93,19 +199,10 @@ void EditorTabs::openFile(const QString &path)
     const TextEditor::LoadResult result = editor->load(path);
 
     if (result == TextEditor::LoadResult::Ok) {
+        connectEditor(editor);
 
-        connect(editor, &TextEditor::saveFailed, this, [this](const QString &failedPath, const QString &error) {
-            emit message(tr("Could not save %1: %2").arg(QDir::toNativeSeparators(failedPath), error));
-        });
-
-        connect(editor->document(), &QTextDocument::modificationChanged, this, [this, editor] {
-            const int index = indexOf(editor);
-            if (index >= 0) {
-                updateTabText(index);
-            }
-        });
-
-        const int index = addTab(editor, QString());
+        addTab(editor, QString());
+        const int index = indexOf(editor);
         applyPath(index, path);
         addCloseButton(editor);
         setCurrentIndex(index);
@@ -133,7 +230,8 @@ void EditorTabs::openFile(const QString &path)
     delete editor;
 
     QWidget *page = createFallbackPage(path, description);
-    const int index = addTab(page, QString());
+    addTab(page, QString());
+    const int index = indexOf(page);
     applyPath(index, path);
     addCloseButton(page);
     setCurrentIndex(index);
@@ -236,9 +334,9 @@ bool EditorTabs::closeAllFiles()
         if (widget(i) == m_welcomePage) {
             continue;
         }
-        const int before = count();
+        QPointer<QWidget> page = widget(i);
         closeTab(i);
-        if (count() == before) {
+        if (page && indexOf(page) >= 0) {
             return false;
         }
     }

@@ -40,7 +40,7 @@ Colors darkColors()
         QColor("#23272A"),
         QColor("#E4E6E3"),
         QColor("#80868A"),
-        QColor("#6FBF8A"),
+        QColor("#4FA36B"),
         QColor("#0F1411"),
         QColor("#2A2E31"),
     };

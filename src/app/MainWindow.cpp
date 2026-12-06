@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
 #include <QFileInfo>
@@ -63,24 +64,48 @@ void MainWindow::setupUi()
     auto *rightLayout = new QVBoxLayout(rightPane);
     rightLayout->setContentsMargins(0, 0, 0, 0);
     rightLayout->setSpacing(0);
-    m_tabs = new EditorTabs(rightPane);
+
+    m_paneSplitter = new QSplitter(Qt::Horizontal, rightPane);
+    m_paneSplitter->setChildrenCollapsible(false);
+    m_tabs = new EditorTabs(m_paneSplitter);
+    m_tabs2 = new EditorTabs(m_paneSplitter);
     m_findBar = new FindBar(rightPane);
-    rightLayout->addWidget(m_tabs, 1);
+    rightLayout->addWidget(m_paneSplitter, 1);
     rightLayout->addWidget(m_findBar);
 
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
-        m_findBar->setEditor(m_tabs->currentEditor());
-    });
     m_tabs->setDocumentMode(true);
     m_tabs->setWelcomePage(createWelcomePage(), tr("Welcome"));
+    m_tabs2->setDocumentMode(true);
 
-    connect(m_fileTree, &FileTree::fileActivated, m_tabs, &EditorTabs::openFile);
-    connect(m_fileTree, &FileTree::pathRenamed, m_tabs, &EditorTabs::onPathRenamed);
-    connect(m_fileTree, &FileTree::pathAboutToBeTrashed, m_tabs, &EditorTabs::onPathAboutToBeTrashed);
-    connect(m_fileTree, &FileTree::pathTrashed, m_tabs, &EditorTabs::onPathTrashed);
-    connect(m_tabs, &EditorTabs::message, this, [this](const QString &text) {
-        statusBar()->showMessage(text, 8000);
-    });
+    auto *emptyHint = new QLabel(tr("This pane is empty.\nOpen a file, or right-click a tab and\nchoose \"Move to other pane\"."));
+    emptyHint->setAlignment(Qt::AlignCenter);
+    emptyHint->setEnabled(false);
+    m_tabs2->setWelcomePage(emptyHint, tr("Pane 2"), false);
+    m_tabs->setMinimumWidth(240);
+    m_tabs2->setMinimumWidth(240);
+    m_tabs2->hide();
+    m_activePane = m_tabs;
+
+    for (EditorTabs *pane : {m_tabs, m_tabs2}) {
+
+        connect(pane, &QTabWidget::currentChanged, this, [this, pane] {
+            if (pane == activeTabs()) {
+                m_findBar->setEditor(pane->currentEditor());
+            }
+        });
+        connect(pane, &EditorTabs::moveToOtherPaneRequested, this, &MainWindow::movePageToOtherPane);
+        connect(pane, &EditorTabs::message, this, [this](const QString &text) {
+            statusBar()->showMessage(text, 8000);
+        });
+
+        connect(m_fileTree, &FileTree::pathRenamed, pane, &EditorTabs::onPathRenamed);
+        connect(m_fileTree, &FileTree::pathAboutToBeTrashed, pane, &EditorTabs::onPathAboutToBeTrashed);
+        connect(m_fileTree, &FileTree::pathTrashed, pane, &EditorTabs::onPathTrashed);
+    }
+
+    connect(m_fileTree, &FileTree::fileActivated, this, &MainWindow::openFile);
+
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) { onFocusChanged(now); });
 
     m_splitter->setStretchFactor(0, 0);
     m_splitter->setStretchFactor(1, 1);
@@ -191,6 +216,18 @@ void MainWindow::setupMenus()
 
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
 
+    m_splitAction = viewMenu->addAction(tr("Split editor"));
+    m_splitAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Backslash));
+    m_splitAction->setCheckable(true);
+    connect(m_splitAction, &QAction::toggled, this, &MainWindow::setSplitEditor);
+
+    QAction *moveAction = viewMenu->addAction(tr("Move tab to other pane"));
+    moveAction->setShortcuts({QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right),
+                              QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left)});
+    connect(moveAction, &QAction::triggered, this, &MainWindow::moveCurrentTabToOtherPane);
+
+    viewMenu->addSeparator();
+
     m_darkThemeAction = viewMenu->addAction(tr("Dark theme"));
     m_darkThemeAction->setCheckable(true);
     m_darkThemeAction->setChecked(m_settings.darkTheme());
@@ -199,32 +236,136 @@ void MainWindow::setupMenus()
 
 void MainWindow::showFind()
 {
-    m_findBar->setEditor(m_tabs->currentEditor());
+    m_findBar->setEditor(activeTabs()->currentEditor());
     m_findBar->open(false);
 }
 
 void MainWindow::showReplace()
 {
-    m_findBar->setEditor(m_tabs->currentEditor());
+    m_findBar->setEditor(activeTabs()->currentEditor());
     m_findBar->open(true);
 }
 
 void MainWindow::findNext()
 {
-    m_findBar->setEditor(m_tabs->currentEditor());
+    m_findBar->setEditor(activeTabs()->currentEditor());
     m_findBar->findNext(true);
 }
 
 void MainWindow::findPrevious()
 {
-    m_findBar->setEditor(m_tabs->currentEditor());
+    m_findBar->setEditor(activeTabs()->currentEditor());
     m_findBar->findNext(false);
 }
 
 void MainWindow::toggleComment()
 {
-    if (TextEditor *editor = m_tabs->currentEditor()) {
+    if (TextEditor *editor = activeTabs()->currentEditor()) {
         editor->toggleComment();
+    }
+}
+
+EditorTabs *MainWindow::activeTabs() const
+{
+
+    return (m_activePane == m_tabs2 && m_tabs2->isVisible()) ? m_tabs2 : m_tabs;
+}
+
+EditorTabs *MainWindow::otherPane(EditorTabs *pane) const
+{
+    return pane == m_tabs ? m_tabs2 : m_tabs;
+}
+
+EditorTabs *MainWindow::paneOf(QWidget *page) const
+{
+    for (EditorTabs *pane : {m_tabs, m_tabs2}) {
+        if (pane->indexOf(page) >= 0) {
+            return pane;
+        }
+    }
+    return nullptr;
+}
+
+TextEditor *MainWindow::editorForPath(const QString &path) const
+{
+    for (EditorTabs *pane : {m_tabs, m_tabs2}) {
+        if (TextEditor *editor = pane->editorForPath(path)) {
+            return editor;
+        }
+    }
+    return nullptr;
+}
+
+void MainWindow::onFocusChanged(QWidget *now)
+{
+
+    for (QWidget *w = now; w; w = w->parentWidget()) {
+        if (w == m_tabs || w == m_tabs2) {
+            m_activePane = static_cast<EditorTabs *>(w);
+            m_findBar->setEditor(m_activePane->currentEditor());
+            return;
+        }
+    }
+}
+
+void MainWindow::openFile(const QString &path)
+{
+
+    for (EditorTabs *pane : {m_tabs, m_tabs2}) {
+        if (pane->hasFile(path)) {
+            m_activePane = pane;
+            pane->openFile(path);
+            return;
+        }
+    }
+    activeTabs()->openFile(path);
+}
+
+void MainWindow::setSplitEditor(bool enabled)
+{
+    if (enabled) {
+        m_tabs2->show();
+        if (m_paneSplitter->sizes().value(1) < 10) {
+            m_paneSplitter->setSizes({1, 1});
+        }
+        return;
+    }
+
+    const QList<QWidget *> pages = m_tabs2->filePages();
+    for (QWidget *page : pages) {
+        const int index = m_tabs2->indexOf(page);
+        if (QWidget *taken = m_tabs2->takePage(index)) {
+            m_tabs->adoptPage(taken);
+        }
+    }
+    m_tabs2->hide();
+    m_activePane = m_tabs;
+    m_findBar->setEditor(m_tabs->currentEditor());
+}
+
+void MainWindow::moveCurrentTabToOtherPane()
+{
+    EditorTabs *pane = activeTabs();
+    if (QWidget *page = pane->currentWidget()) {
+        movePageToOtherPane(page);
+    }
+}
+
+void MainWindow::movePageToOtherPane(QWidget *page)
+{
+    EditorTabs *from = paneOf(page);
+    if (!from) {
+        return;
+    }
+
+    if (!m_splitAction->isChecked()) {
+        m_splitAction->setChecked(true);
+    }
+    EditorTabs *to = otherPane(from);
+    if (QWidget *taken = from->takePage(from->indexOf(page))) {
+        to->adoptPage(taken);
+        m_activePane = to;
+        m_findBar->setEditor(to->currentEditor());
     }
 }
 
@@ -233,7 +374,7 @@ void MainWindow::makeTask()
     if (!m_vault->isValid()) {
         return;
     }
-    TextEditor *source = m_tabs->currentEditor();
+    TextEditor *source = activeTabs()->currentEditor();
     if (!source) {
         statusBar()->showMessage(tr("Open a note first, then select the text for the task."), 5000);
         return;
@@ -253,7 +394,7 @@ void MainWindow::makeTask()
 
     const QString tasksPath = root.filePath(TaskList::fileName());
 
-    if (TextEditor *open = m_tabs->editorForPath(tasksPath)) {
+    if (TextEditor *open = editorForPath(tasksPath)) {
         const QString suffix = TaskList::textToAppend(open->toPlainText(), task);
         if (suffix.isEmpty()) {
             statusBar()->showMessage(tr("This task is already in %1").arg(TaskList::fileName()), 5000);
@@ -281,7 +422,7 @@ void MainWindow::makeTask()
 
 void MainWindow::toggleTask()
 {
-    TextEditor *editor = m_tabs->currentEditor();
+    TextEditor *editor = activeTabs()->currentEditor();
     if (!editor || !editor->toggleTaskOnCurrentLine()) {
         statusBar()->showMessage(tr("There is no checkbox on this line."), 5000);
     }
@@ -298,7 +439,7 @@ void MainWindow::openTasks()
         QMessageBox::warning(this, tr("Error"), tr("Could not create %1:\n%2").arg(TaskList::fileName(), error));
         return;
     }
-    m_tabs->openFile(path);
+    openFile(path);
 }
 
 void MainWindow::restoreLayout()
@@ -312,6 +453,14 @@ void MainWindow::restoreLayout()
     const QByteArray splitter = m_settings.splitterState();
     if (!splitter.isEmpty()) {
         m_splitter->restoreState(splitter);
+    }
+
+    if (m_settings.splitEditor()) {
+        m_splitAction->setChecked(true);
+        const QByteArray panes = m_settings.paneSplitterState();
+        if (!panes.isEmpty()) {
+            m_paneSplitter->restoreState(panes);
+        }
     }
 }
 
@@ -327,7 +476,7 @@ void MainWindow::chooseVault()
         return;
     }
 
-    if (!m_tabs->closeAllFiles()) {
+    if (!m_tabs->closeAllFiles() || !m_tabs2->closeAllFiles()) {
         return;
     }
 
@@ -366,7 +515,8 @@ void MainWindow::updateVaultState()
 void MainWindow::closeEvent(QCloseEvent *event)
 {
 
-    if (!m_tabs->saveAll()) {
+    const bool saved = m_tabs->saveAll();
+    if (!m_tabs2->saveAll() || !saved) {
         const auto answer = QMessageBox::warning(
             this, tr("Unsaved changes"),
             tr("Some files could not be saved. Quit anyway and lose those changes?"),
@@ -379,6 +529,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
     m_settings.setWindowGeometry(saveGeometry());
     m_settings.setSplitterState(m_splitter->saveState());
+    m_settings.setSplitEditor(m_splitAction->isChecked());
+    m_settings.setPaneSplitterState(m_paneSplitter->saveState());
 
     QMainWindow::closeEvent(event);
 }

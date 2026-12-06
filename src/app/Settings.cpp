@@ -5,6 +5,8 @@ const char *const kVaultPath = "vault/path";
 const char *const kDarkTheme = "ui/darkTheme";
 const char *const kWindowGeometry = "ui/windowGeometry";
 const char *const kSplitterState = "ui/splitterState";
+const char *const kSplitEditor = "ui/splitEditor";
+const char *const kPaneSplitterState = "ui/paneSplitterState";
 }
 
 QString Settings::vaultPath() const
@@ -46,4 +48,24 @@ QByteArray Settings::splitterState() const
 void Settings::setSplitterState(const QByteArray &state)
 {
     m_settings.setValue(kSplitterState, state);
+}
+
+bool Settings::splitEditor() const
+{
+    return m_settings.value(kSplitEditor, false).toBool();
+}
+
+void Settings::setSplitEditor(bool enabled)
+{
+    m_settings.setValue(kSplitEditor, enabled);
+}
+
+QByteArray Settings::paneSplitterState() const
+{
+    return m_settings.value(kPaneSplitterState).toByteArray();
+}
+
+void Settings::setPaneSplitterState(const QByteArray &state)
+{
+    m_settings.setValue(kPaneSplitterState, state);
 }

@@ -9,24 +9,20 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 
 ## Features
 
-- Main window with a splitter, menus and a status bar
-- Light and dark themes; window layout and theme are remembered between runs
-- Vault: a plain folder of notes, shown as a file tree
-- Create notes and folders, rename, delete (moved to a `.trash` folder, not erased)
-- Tabbed editor with autosave, line numbers and auto-indent
-- Markdown highlighting
+- Vault with a file tree: create, rename, delete (to a `.trash` folder), import files and folders (button or drag and drop)
+- Tabbed editor with autosave, line numbers, auto-indent and Markdown highlighting
+- Two panes side by side: move tabs between them, one file open in one place only
+- Code editing: syntax highlighting for C/C++, Python and Java, block indent (Tab / Shift+Tab), comment toggle, find and replace
 - Safe saving: atomic writes, UTF-8 only, BOM and CRLF preserved so Git diffs stay clean
 - Non-text files open with the system's default app instead of being damaged
-- Import files and folders into the vault (menu, tree menu or drag and drop)
 - Tasks: turn selected text into a `- [ ]` item in `tasks.md` with a link back to the note, toggle checkboxes with one shortcut
-- Code editing: syntax highlighting for C/C++, Python and Java, block indent (Tab / Shift+Tab), comment toggle, find and replace
+- Light and dark themes
 
 ## Shortcuts
 
 | Shortcut | Action |
 |---|---|
 | Ctrl+O | Open vault |
-| F2 / Del | Rename / delete in the file tree |
 | Ctrl+I | Import files |
 | Ctrl+T | Make task from selection |
 | Ctrl+Enter | Toggle task done |
@@ -35,6 +31,9 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 | Ctrl+/ | Toggle line comment |
 | Ctrl+F / Ctrl+H | Find / replace |
 | F3 / Shift+F3 | Next / previous match |
+| Ctrl+\\ | Split editor into two panes |
+| Ctrl+Alt+Left / Right | Move tab to the other pane |
+| F2 / Del | Rename / delete in the file tree |
 
 ## Build
 
@@ -60,7 +59,6 @@ src/
 
 ## Roadmap
 
-- Side-by-side code and notes windows
 - Run code on desktop
 - Sync with a private GitHub repository (push, pull, conflict handling)
 - Android build

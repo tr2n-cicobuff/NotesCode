@@ -21,6 +21,11 @@ public:
     QByteArray splitterState() const;
     void setSplitterState(const QByteArray &state);
 
+    bool splitEditor() const;
+    void setSplitEditor(bool enabled);
+    QByteArray paneSplitterState() const;
+    void setPaneSplitterState(const QByteArray &state);
+
 private:
 
     QSettings m_settings;

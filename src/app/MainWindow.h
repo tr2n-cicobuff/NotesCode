@@ -13,6 +13,7 @@ class QCloseEvent;
 class QLabel;
 class QSplitter;
 class QStackedWidget;
+class TextEditor;
 class Vault;
 
 class MainWindow : public QMainWindow
@@ -42,6 +43,12 @@ private slots:
     void findPrevious();
     void toggleComment();
 
+    void setSplitEditor(bool enabled);
+    void moveCurrentTabToOtherPane();
+    void movePageToOtherPane(QWidget *page);
+    void openFile(const QString &path);
+    void onFocusChanged(QWidget *now);
+
 private:
     void setupUi();
     void setupMenus();
@@ -50,6 +57,12 @@ private:
     void updateVaultState();
     QWidget *createWelcomePage();
 
+    EditorTabs *activeTabs() const;
+    EditorTabs *otherPane(EditorTabs *pane) const;
+    EditorTabs *paneOf(QWidget *page) const;
+
+    TextEditor *editorForPath(const QString &path) const;
+
     Settings m_settings;
 
     Vault *m_vault = nullptr;
@@ -57,6 +70,10 @@ private:
     QStackedWidget *m_leftStack = nullptr;
     QSplitter *m_splitter = nullptr;
     EditorTabs *m_tabs = nullptr;
+    EditorTabs *m_tabs2 = nullptr;
+    QSplitter *m_paneSplitter = nullptr;
+    EditorTabs *m_activePane = nullptr;
+    QAction *m_splitAction = nullptr;
     FindBar *m_findBar = nullptr;
     QLabel *m_vaultLabel = nullptr;
     QAction *m_darkThemeAction = nullptr;

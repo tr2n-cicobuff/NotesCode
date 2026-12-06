@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QTabWidget>
 
 class TextEditor;
@@ -11,7 +12,16 @@ class EditorTabs : public QTabWidget
 public:
     explicit EditorTabs(QWidget *parent = nullptr);
 
-    void setWelcomePage(QWidget *page, const QString &title);
+    void setWelcomePage(QWidget *page, const QString &title, bool alwaysVisible = true);
+
+    bool hasFile(const QString &path) const { return indexOfPath(path) >= 0; }
+
+    int fileCount() const;
+
+    QWidget *takePage(int index);
+    void adoptPage(QWidget *page);
+
+    QList<QWidget *> filePages() const;
 
     TextEditor *currentEditor() const;
 
@@ -35,11 +45,21 @@ signals:
 
     void message(const QString &text);
 
+    void moveToOtherPaneRequested(QWidget *page);
+
+protected:
+
+    void tabInserted(int index) override;
+    void tabRemoved(int index) override;
+
 private slots:
     void closeTab(int index);
 
 private:
     int indexOfPath(const QString &path) const;
+    void connectEditor(TextEditor *editor);
+    void syncPlaceholder();
+    void showTabMenu(const QPoint &position);
     QString pathOfTab(int index) const;
     void applyPath(int index, const QString &path);
     void addCloseButton(QWidget *page);
@@ -47,4 +67,6 @@ private:
     QWidget *createFallbackPage(const QString &path, const QString &description);
 
     QWidget *m_welcomePage = nullptr;
+    bool m_alwaysVisible = true;
+    bool m_syncing = false;
 };
