@@ -208,6 +208,10 @@ void FileTree::newNote()
     const QString dir = targetDir();
     const Vault::Result result = m_vault->createNote(dir, name);
     handleResult(result, tr("Created %1").arg(QFileInfo(result.path).fileName()), dir);
+
+    if (result.ok) {
+        emit fileActivated(result.path);
+    }
 }
 
 void FileTree::newFolder()
@@ -241,6 +245,10 @@ void FileTree::renameCurrent()
 
     const Vault::Result result = m_vault->rename(path, newName);
     handleResult(result, tr("Renamed to %1").arg(QFileInfo(result.path).fileName()));
+
+    if (result.ok && result.path != path) {
+        emit pathRenamed(path, result.path);
+    }
 }
 
 void FileTree::deleteCurrent()
@@ -251,6 +259,12 @@ void FileTree::deleteCurrent()
     }
 
     const QString name = QFileInfo(path).fileName();
+
+    emit pathAboutToBeTrashed(path);
     const Vault::Result result = m_vault->moveToTrash(path);
     handleResult(result, tr("Moved \"%1\" to the trash").arg(name));
+
+    if (result.ok) {
+        emit pathTrashed(path);
+    }
 }

@@ -21,6 +21,11 @@ signals:
 
     void message(const QString &text);
 
+    void pathRenamed(const QString &oldPath, const QString &newPath);
+
+    void pathAboutToBeTrashed(const QString &path);
+    void pathTrashed(const QString &path);
+
 protected:
 
     void currentChanged(const QModelIndex &current, const QModelIndex &previous) override;

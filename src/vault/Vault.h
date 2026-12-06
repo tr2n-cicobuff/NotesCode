@@ -33,6 +33,8 @@ public:
 
     static bool isValidName(const QString &name, QString *reason = nullptr);
 
+    static Qt::CaseSensitivity pathCase();
+
 signals:
 
     void rootChanged(const QString &root);

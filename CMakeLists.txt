@@ -21,6 +21,12 @@ qt_add_executable(NotesCode
     src/vault/Vault.cpp
     src/vault/FileTree.h
     src/vault/FileTree.cpp
+    src/editor/TextEditor.h
+    src/editor/TextEditor.cpp
+    src/editor/Highlighter.h
+    src/editor/Highlighter.cpp
+    src/editor/EditorTabs.h
+    src/editor/EditorTabs.cpp
 )
 
 target_include_directories(NotesCode PRIVATE src)

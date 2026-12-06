@@ -9,15 +9,6 @@ namespace {
 
 const QString kTrashDir = QStringLiteral(".trash");
 
-Qt::CaseSensitivity pathCase()
-{
-#ifdef Q_OS_WIN
-    return Qt::CaseInsensitive;
-#else
-    return Qt::CaseSensitive;
-#endif
-}
-
 QString cleanAbsolute(const QString &path)
 {
     return QDir::cleanPath(QFileInfo(path).absoluteFilePath());
@@ -49,6 +40,15 @@ QString uniquePath(const QString &dir, const QString &fileName)
 Vault::Vault(QObject *parent)
     : QObject(parent)
 {
+}
+
+Qt::CaseSensitivity Vault::pathCase()
+{
+#ifdef Q_OS_WIN
+    return Qt::CaseInsensitive;
+#else
+    return Qt::CaseSensitive;
+#endif
 }
 
 void Vault::setRoot(const QString &path)

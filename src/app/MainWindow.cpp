@@ -6,14 +6,15 @@
 #include <QFileDialog>
 #include <QLabel>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
-#include <QTabWidget>
 #include <QVBoxLayout>
 
 #include "app/Theme.h"
+#include "editor/EditorTabs.h"
 #include "vault/FileTree.h"
 #include "vault/Vault.h"
 
@@ -53,15 +54,18 @@ void MainWindow::setupUi()
     connect(m_fileTree, &FileTree::message, this, [this](const QString &text) {
         statusBar()->showMessage(text, 5000);
     });
-    connect(m_fileTree, &FileTree::fileActivated, this, [this](const QString &path) {
-        statusBar()->showMessage(
-            tr("Open: %1 (the editor arrives in stage 3)").arg(QDir::toNativeSeparators(path)),
-            5000);
-    });
 
-    m_tabs = new QTabWidget(m_splitter);
+    m_tabs = new EditorTabs(m_splitter);
     m_tabs->setDocumentMode(true);
-    m_tabs->addTab(createWelcomePage(), tr("Welcome"));
+    m_tabs->setWelcomePage(createWelcomePage(), tr("Welcome"));
+
+    connect(m_fileTree, &FileTree::fileActivated, m_tabs, &EditorTabs::openFile);
+    connect(m_fileTree, &FileTree::pathRenamed, m_tabs, &EditorTabs::onPathRenamed);
+    connect(m_fileTree, &FileTree::pathAboutToBeTrashed, m_tabs, &EditorTabs::onPathAboutToBeTrashed);
+    connect(m_fileTree, &FileTree::pathTrashed, m_tabs, &EditorTabs::onPathTrashed);
+    connect(m_tabs, &EditorTabs::message, this, [this](const QString &text) {
+        statusBar()->showMessage(text, 8000);
+    });
 
     m_splitter->setStretchFactor(0, 0);
     m_splitter->setStretchFactor(1, 1);
@@ -147,6 +151,10 @@ void MainWindow::chooseVault()
         return;
     }
 
+    if (!m_tabs->closeAllFiles()) {
+        return;
+    }
+
     m_settings.setVaultPath(path);
     m_vault->setRoot(path);
     updateVaultState();
@@ -177,6 +185,18 @@ void MainWindow::updateVaultState()
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+
+    if (!m_tabs->saveAll()) {
+        const auto answer = QMessageBox::warning(
+            this, tr("Unsaved changes"),
+            tr("Some files could not be saved. Quit anyway and lose those changes?"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes) {
+            event->ignore();
+            return;
+        }
+    }
+
     m_settings.setWindowGeometry(saveGeometry());
     m_settings.setSplitterState(m_splitter->saveState());
 

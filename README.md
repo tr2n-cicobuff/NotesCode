@@ -13,6 +13,10 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 - Light and dark themes; window layout and theme are remembered between runs
 - Vault: a plain folder of notes, shown as a file tree
 - Create notes and folders, rename, delete (moved to a `.trash` folder, not erased)
+- Tabbed editor with autosave, line numbers and auto-indent
+- Markdown highlighting
+- Safe saving: atomic writes, UTF-8 only, BOM and CRLF preserved so Git diffs stay clean
+- Non-text files open with the system's default app instead of being damaged
 
 ## Shortcuts
 
@@ -39,11 +43,11 @@ src/
   main.cpp
   app/      main window, settings, themes
   vault/    vault file operations, file tree
+  editor/   text editor, tabs, syntax highlighting
 ```
 
 ## Roadmap
 
-- Tabbed editor
 - Import files and folders
 - Notes to tasks
 - Code editor

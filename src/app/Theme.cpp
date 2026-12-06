@@ -77,8 +77,13 @@ QString makeStyleSheet(const Colors &c)
 
                "QTabBar { qproperty-drawBase: 0; }"
                "QTabWidget::pane { border: none; border-top: 1px solid %1; }"
-               "QTabBar::tab { padding: 6px 14px; }"
+
+               "QTabBar::tab { padding: 6px 12px; border: none; border-bottom: 2px solid transparent; }"
                "QTabBar::tab:selected { border-bottom: 2px solid %2; }"
+
+               "QToolButton#tabCloseButton { border: none; border-radius: 4px;"
+               "  padding: 0px 5px 2px 5px; color: %6; background: transparent; }"
+               "QToolButton#tabCloseButton:hover { background: %1; color: %4; }"
                "QPushButton {"
                "  background: %3; color: %4;"
                "  border: 1px solid %1; border-radius: 6px;"
@@ -86,7 +91,7 @@ QString makeStyleSheet(const Colors &c)
                "QPushButton:hover { border-color: %2; }"
                "QPushButton:pressed { background: %2; color: %5; }")
         .arg(c.alternate.name(), c.accent.name(), c.button.name(),
-             c.text.name(), c.accentText.name());
+             c.text.name(), c.accentText.name(), c.mutedText.name());
 }
 
 }
