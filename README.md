@@ -1,0 +1,58 @@
+# NotesCode
+
+An offline-first notes and code editor written in C++17 with Qt 6 Widgets.
+Notes live in a plain folder (a "vault") of Markdown and text files, so they work with any other tool and with Git.
+
+> Work in progress. Desktop first, Android is planned.
+>
+> This is a personal learning project. It is not intended for commercial use.
+
+## Features
+
+- Main window with a splitter, menus and a status bar
+- Light and dark themes; window layout and theme are remembered between runs
+
+## Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+O | Open vault |
+
+## Build
+
+Requirements: a C++17 compiler, CMake 3.21+ and Qt 6 (Widgets).
+
+```
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/your_kit
+cmake --build build
+```
+
+Or open `CMakeLists.txt` in Qt Creator and press Run.
+
+## Project layout
+
+```
+src/
+  main.cpp
+  app/      main window, settings, themes
+```
+
+## Roadmap
+
+- Vault and file tree
+- Tabbed editor
+- Import files and folders
+- Notes to tasks
+- Code editor
+- Side-by-side code and notes windows
+- Run code on desktop
+- Sync with a private GitHub repository (push, pull, conflict handling)
+- Android build
+
+## License
+
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE): you may use, study and modify the code
+for personal and other noncommercial purposes. Commercial use is not permitted.
+This is a source-available license, not an OSI-approved open source license.
+
+The project uses Qt, which has its own license terms (see [qt.io/licensing](https://www.qt.io/licensing)).

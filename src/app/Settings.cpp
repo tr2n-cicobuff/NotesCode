@@ -1,0 +1,49 @@
+#include "Settings.h"
+
+namespace {
+const char *const kVaultPath = "vault/path";
+const char *const kDarkTheme = "ui/darkTheme";
+const char *const kWindowGeometry = "ui/windowGeometry";
+const char *const kSplitterState = "ui/splitterState";
+}
+
+QString Settings::vaultPath() const
+{
+
+    return m_settings.value(kVaultPath, QString()).toString();
+}
+
+void Settings::setVaultPath(const QString &path)
+{
+    m_settings.setValue(kVaultPath, path);
+}
+
+bool Settings::darkTheme() const
+{
+    return m_settings.value(kDarkTheme, false).toBool();
+}
+
+void Settings::setDarkTheme(bool enabled)
+{
+    m_settings.setValue(kDarkTheme, enabled);
+}
+
+QByteArray Settings::windowGeometry() const
+{
+    return m_settings.value(kWindowGeometry).toByteArray();
+}
+
+void Settings::setWindowGeometry(const QByteArray &geometry)
+{
+    m_settings.setValue(kWindowGeometry, geometry);
+}
+
+QByteArray Settings::splitterState() const
+{
+    return m_settings.value(kSplitterState).toByteArray();
+}
+
+void Settings::setSplitterState(const QByteArray &state)
+{
+    m_settings.setValue(kSplitterState, state);
+}
