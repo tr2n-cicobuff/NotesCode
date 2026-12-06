@@ -11,12 +11,15 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 
 - Main window with a splitter, menus and a status bar
 - Light and dark themes; window layout and theme are remembered between runs
+- Vault: a plain folder of notes, shown as a file tree
+- Create notes and folders, rename, delete (moved to a `.trash` folder, not erased)
 
 ## Shortcuts
 
 | Shortcut | Action |
 |---|---|
 | Ctrl+O | Open vault |
+| F2 / Del | Rename / delete in the file tree |
 
 ## Build
 
@@ -35,11 +38,11 @@ Or open `CMakeLists.txt` in Qt Creator and press Run.
 src/
   main.cpp
   app/      main window, settings, themes
+  vault/    vault file operations, file tree
 ```
 
 ## Roadmap
 
-- Vault and file tree
 - Tabbed editor
 - Import files and folders
 - Notes to tasks

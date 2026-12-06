@@ -17,6 +17,10 @@ qt_add_executable(NotesCode
     src/app/Settings.cpp
     src/app/Theme.h
     src/app/Theme.cpp
+    src/vault/Vault.h
+    src/vault/Vault.cpp
+    src/vault/FileTree.h
+    src/vault/FileTree.cpp
 )
 
 target_include_directories(NotesCode PRIVATE src)

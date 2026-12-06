@@ -8,11 +8,14 @@
 #include <QMenuBar>
 #include <QPushButton>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
 #include "app/Theme.h"
+#include "vault/FileTree.h"
+#include "vault/Vault.h"
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -24,7 +27,9 @@ MainWindow::MainWindow(QWidget *parent)
     setupUi();
     setupMenus();
     restoreLayout();
-    updateVaultLabel();
+
+    m_vault->setRoot(m_settings.vaultPath());
+    updateVaultState();
 }
 
 void MainWindow::setupUi()
@@ -32,9 +37,27 @@ void MainWindow::setupUi()
 
     m_splitter = new QSplitter(Qt::Horizontal, this);
 
-    auto *leftPlaceholder = new QLabel(tr("File tree goes here\n(stage 2)"), m_splitter);
+    m_vault = new Vault(this);
+
+    m_leftStack = new QStackedWidget(m_splitter);
+
+    auto *leftPlaceholder = new QLabel(tr("No vault yet.\nChoose a folder to see your files."));
     leftPlaceholder->setAlignment(Qt::AlignCenter);
+    leftPlaceholder->setWordWrap(true);
     leftPlaceholder->setEnabled(false);
+    m_leftStack->addWidget(leftPlaceholder);
+
+    m_fileTree = new FileTree(m_vault);
+    m_leftStack->addWidget(m_fileTree);
+
+    connect(m_fileTree, &FileTree::message, this, [this](const QString &text) {
+        statusBar()->showMessage(text, 5000);
+    });
+    connect(m_fileTree, &FileTree::fileActivated, this, [this](const QString &path) {
+        statusBar()->showMessage(
+            tr("Open: %1 (the editor arrives in stage 3)").arg(QDir::toNativeSeparators(path)),
+            5000);
+    });
 
     m_tabs = new QTabWidget(m_splitter);
     m_tabs->setDocumentMode(true);
@@ -47,7 +70,7 @@ void MainWindow::setupUi()
     setCentralWidget(m_splitter);
 
     m_vaultLabel = new QLabel(this);
-    statusBar()->addWidget(m_vaultLabel);
+    statusBar()->addPermanentWidget(m_vaultLabel);
 }
 
 QWidget *MainWindow::createWelcomePage()
@@ -125,8 +148,8 @@ void MainWindow::chooseVault()
     }
 
     m_settings.setVaultPath(path);
-    updateVaultLabel();
-
+    m_vault->setRoot(path);
+    updateVaultState();
 }
 
 void MainWindow::setDarkTheme(bool enabled)
@@ -135,13 +158,21 @@ void MainWindow::setDarkTheme(bool enabled)
     Theme::apply(enabled ? Theme::Mode::Dark : Theme::Mode::Light);
 }
 
-void MainWindow::updateVaultLabel()
+void MainWindow::updateVaultState()
 {
     const QString path = m_settings.vaultPath();
 
-    m_vaultLabel->setText(path.isEmpty()
-                              ? tr("No vault selected")
-                              : tr("Vault: %1").arg(QDir::toNativeSeparators(path)));
+    const QString shownPath = QDir::toNativeSeparators(path);
+    if (path.isEmpty()) {
+        m_vaultLabel->setText(tr("No vault selected"));
+    } else if (!m_vault->isValid()) {
+
+        m_vaultLabel->setText(tr("Vault not found: %1").arg(shownPath));
+    } else {
+        m_vaultLabel->setText(tr("Vault: %1").arg(shownPath));
+    }
+
+    m_leftStack->setCurrentIndex(m_vault->isValid() ? 1 : 0);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)

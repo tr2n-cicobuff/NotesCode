@@ -4,11 +4,14 @@
 
 #include "app/Settings.h"
 
+class FileTree;
 class QAction;
 class QCloseEvent;
 class QLabel;
 class QSplitter;
+class QStackedWidget;
 class QTabWidget;
+class Vault;
 
 class MainWindow : public QMainWindow
 {
@@ -31,11 +34,15 @@ private:
     void setupUi();
     void setupMenus();
     void restoreLayout();
-    void updateVaultLabel();
+
+    void updateVaultState();
     QWidget *createWelcomePage();
 
     Settings m_settings;
 
+    Vault *m_vault = nullptr;
+    FileTree *m_fileTree = nullptr;
+    QStackedWidget *m_leftStack = nullptr;
     QSplitter *m_splitter = nullptr;
     QTabWidget *m_tabs = nullptr;
     QLabel *m_vaultLabel = nullptr;

@@ -1,0 +1,256 @@
+#include "FileTree.h"
+
+#include <QAction>
+#include <QFileInfo>
+#include <QFileSystemModel>
+#include <QInputDialog>
+#include <QKeySequence>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QSortFilterProxyModel>
+#include <QStringList>
+
+namespace {
+
+class VaultFilterProxy : public QSortFilterProxyModel
+{
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override
+    {
+        const auto *fs = qobject_cast<QFileSystemModel *>(sourceModel());
+        if (!fs) {
+            return true;
+        }
+
+        static const QStringList hidden = {".trash", ".git", ".sync", ".obsidian"};
+        const QString name = fs->fileName(fs->index(sourceRow, 0, sourceParent));
+        return !hidden.contains(name);
+    }
+
+    bool lessThan(const QModelIndex &left, const QModelIndex &right) const override
+    {
+        const auto *fs = qobject_cast<QFileSystemModel *>(sourceModel());
+        if (!fs) {
+            return QSortFilterProxyModel::lessThan(left, right);
+        }
+        const bool leftIsDir = fs->isDir(left);
+        const bool rightIsDir = fs->isDir(right);
+        if (leftIsDir != rightIsDir) {
+            return leftIsDir;
+        }
+        return QString::localeAwareCompare(fs->fileName(left), fs->fileName(right)) < 0;
+    }
+};
+
+}
+
+FileTree::FileTree(Vault *vault, QWidget *parent)
+    : QTreeView(parent)
+    , m_vault(vault)
+{
+
+    createActions();
+
+    m_model = new QFileSystemModel(this);
+
+    m_model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
+    m_model->setReadOnly(true);
+
+    m_proxy = new VaultFilterProxy(this);
+    m_proxy->setSourceModel(m_model);
+    m_proxy->setDynamicSortFilter(true);
+    setModel(m_proxy);
+    m_proxy->sort(0, Qt::AscendingOrder);
+
+    for (int column = 1; column < m_model->columnCount(); ++column) {
+        hideColumn(column);
+    }
+    setHeaderHidden(true);
+    setFrameShape(QFrame::NoFrame);
+    setEditTriggers(QAbstractItemView::NoEditTriggers);
+    setUniformRowHeights(true);
+    setIndentation(16);
+
+    setContextMenuPolicy(Qt::CustomContextMenu);
+
+    connect(m_vault, &Vault::rootChanged, this, &FileTree::onRootChanged);
+
+    connect(this, &QTreeView::activated, this, &FileTree::onActivated);
+    connect(this, &QWidget::customContextMenuRequested, this, &FileTree::showContextMenu);
+
+    onRootChanged(m_vault->root());
+}
+
+void FileTree::createActions()
+{
+
+    m_newNoteAction = new QAction(tr("New note…"), this);
+    connect(m_newNoteAction, &QAction::triggered, this, &FileTree::newNote);
+
+    m_newFolderAction = new QAction(tr("New folder…"), this);
+    connect(m_newFolderAction, &QAction::triggered, this, &FileTree::newFolder);
+
+    m_renameAction = new QAction(tr("Rename…"), this);
+    m_renameAction->setShortcut(Qt::Key_F2);
+    connect(m_renameAction, &QAction::triggered, this, &FileTree::renameCurrent);
+
+    m_deleteAction = new QAction(tr("Delete"), this);
+    m_deleteAction->setShortcut(QKeySequence::Delete);
+    connect(m_deleteAction, &QAction::triggered, this, &FileTree::deleteCurrent);
+
+    for (QAction *action : {m_renameAction, m_deleteAction}) {
+        action->setShortcutContext(Qt::WidgetShortcut);
+        action->setEnabled(false);
+        addAction(action);
+    }
+}
+
+void FileTree::currentChanged(const QModelIndex &current, const QModelIndex &previous)
+{
+    QTreeView::currentChanged(current, previous);
+
+    const bool hasItem = current.isValid();
+    m_renameAction->setEnabled(hasItem);
+    m_deleteAction->setEnabled(hasItem);
+}
+
+void FileTree::onRootChanged(const QString &root)
+{
+    if (root.isEmpty() || !m_vault->isValid()) {
+
+        setRootIndex(QModelIndex());
+        return;
+    }
+
+    const QModelIndex sourceRoot = m_model->setRootPath(root);
+    setRootIndex(m_proxy->mapFromSource(sourceRoot));
+}
+
+void FileTree::onActivated(const QModelIndex &proxyIndex)
+{
+    const QModelIndex sourceIndex = m_proxy->mapToSource(proxyIndex);
+    if (m_model->isDir(sourceIndex)) {
+        return;
+    }
+    emit fileActivated(m_model->filePath(sourceIndex));
+}
+
+QString FileTree::currentPath() const
+{
+    const QModelIndex current = currentIndex();
+    if (!current.isValid()) {
+        return QString();
+    }
+    return m_model->filePath(m_proxy->mapToSource(current));
+}
+
+QString FileTree::targetDir() const
+{
+    const QString path = currentPath();
+    if (path.isEmpty()) {
+        return m_vault->root();
+    }
+    const QFileInfo info(path);
+    return info.isDir() ? path : info.absolutePath();
+}
+
+void FileTree::showContextMenu(const QPoint &pos)
+{
+
+    const QModelIndex index = indexAt(pos);
+    if (index.isValid()) {
+        setCurrentIndex(index);
+    } else {
+        clearSelection();
+        setCurrentIndex(QModelIndex());
+    }
+
+    QMenu menu(this);
+    menu.addAction(m_newNoteAction);
+    menu.addAction(m_newFolderAction);
+    menu.addSeparator();
+    menu.addAction(m_renameAction);
+    menu.addAction(m_deleteAction);
+
+    menu.exec(viewport()->mapToGlobal(pos));
+}
+
+void FileTree::handleResult(const Vault::Result &result, const QString &successMessage,
+                            const QString &expandDir)
+{
+    if (!result.ok) {
+        QMessageBox::warning(this, tr("Error"), result.error);
+        return;
+    }
+
+    if (!expandDir.isEmpty()) {
+        const QModelIndex dirIndex = m_proxy->mapFromSource(m_model->index(expandDir));
+        if (dirIndex.isValid()) {
+            expand(dirIndex);
+        }
+    }
+    emit message(successMessage);
+}
+
+void FileTree::newNote()
+{
+    bool accepted = false;
+    const QString name = QInputDialog::getText(this, tr("New note"), tr("Name:"),
+                                               QLineEdit::Normal, QString(), &accepted);
+    if (!accepted) {
+        return;
+    }
+
+    const QString dir = targetDir();
+    const Vault::Result result = m_vault->createNote(dir, name);
+    handleResult(result, tr("Created %1").arg(QFileInfo(result.path).fileName()), dir);
+}
+
+void FileTree::newFolder()
+{
+    bool accepted = false;
+    const QString name = QInputDialog::getText(this, tr("New folder"), tr("Name:"),
+                                               QLineEdit::Normal, QString(), &accepted);
+    if (!accepted) {
+        return;
+    }
+
+    const QString dir = targetDir();
+    const Vault::Result result = m_vault->createFolder(dir, name);
+    handleResult(result, tr("Created folder %1").arg(QFileInfo(result.path).fileName()), dir);
+}
+
+void FileTree::renameCurrent()
+{
+    const QString path = currentPath();
+    if (path.isEmpty()) {
+        return;
+    }
+
+    const QString oldName = QFileInfo(path).fileName();
+    bool accepted = false;
+    const QString newName = QInputDialog::getText(this, tr("Rename"), tr("New name:"),
+                                                  QLineEdit::Normal, oldName, &accepted);
+    if (!accepted || newName.trimmed() == oldName) {
+        return;
+    }
+
+    const Vault::Result result = m_vault->rename(path, newName);
+    handleResult(result, tr("Renamed to %1").arg(QFileInfo(result.path).fileName()));
+}
+
+void FileTree::deleteCurrent()
+{
+    const QString path = currentPath();
+    if (path.isEmpty()) {
+        return;
+    }
+
+    const QString name = QFileInfo(path).fileName();
+    const Vault::Result result = m_vault->moveToTrash(path);
+    handleResult(result, tr("Moved \"%1\" to the trash").arg(name));
+}
