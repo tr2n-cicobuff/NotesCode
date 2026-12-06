@@ -31,6 +31,8 @@ public:
 
     Result moveToTrash(const QString &path);
 
+    Result importPath(const QString &sourcePath, const QString &destDir);
+
     static bool isValidName(const QString &name, QString *reason = nullptr);
 
     static Qt::CaseSensitivity pathCase();

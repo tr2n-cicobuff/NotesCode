@@ -1,6 +1,12 @@
 #include "FileTree.h"
 
 #include <QAction>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QFileDialog>
+#include <QMimeData>
+#include <QUrl>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QInputDialog>
@@ -64,6 +70,7 @@ FileTree::FileTree(Vault *vault, QWidget *parent)
     m_proxy->setSourceModel(m_model);
     m_proxy->setDynamicSortFilter(true);
     setModel(m_proxy);
+    setAcceptDrops(true);
     m_proxy->sort(0, Qt::AscendingOrder);
 
     for (int column = 1; column < m_model->columnCount(); ++column) {
@@ -93,6 +100,12 @@ void FileTree::createActions()
 
     m_newFolderAction = new QAction(tr("New folder…"), this);
     connect(m_newFolderAction, &QAction::triggered, this, &FileTree::newFolder);
+
+    m_importFilesAction = new QAction(tr("Import files…"), this);
+    connect(m_importFilesAction, &QAction::triggered, this, &FileTree::importFilesDialog);
+
+    m_importFolderAction = new QAction(tr("Import folder…"), this);
+    connect(m_importFolderAction, &QAction::triggered, this, &FileTree::importFolderDialog);
 
     m_renameAction = new QAction(tr("Rename…"), this);
     m_renameAction->setShortcut(Qt::Key_F2);
@@ -172,6 +185,9 @@ void FileTree::showContextMenu(const QPoint &pos)
     QMenu menu(this);
     menu.addAction(m_newNoteAction);
     menu.addAction(m_newFolderAction);
+    menu.addSeparator();
+    menu.addAction(m_importFilesAction);
+    menu.addAction(m_importFolderAction);
     menu.addSeparator();
     menu.addAction(m_renameAction);
     menu.addAction(m_deleteAction);
@@ -267,4 +283,97 @@ void FileTree::deleteCurrent()
     if (result.ok) {
         emit pathTrashed(path);
     }
+}
+
+void FileTree::importFilesDialog()
+{
+    if (!m_vault->isValid()) {
+        return;
+    }
+    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Import files"));
+    importPaths(files, targetDir());
+}
+
+void FileTree::importFolderDialog()
+{
+    if (!m_vault->isValid()) {
+        return;
+    }
+    const QString folder = QFileDialog::getExistingDirectory(this, tr("Import folder"));
+    if (!folder.isEmpty()) {
+        importPaths({folder}, targetDir());
+    }
+}
+
+void FileTree::importPaths(const QStringList &paths, const QString &dir)
+{
+    if (paths.isEmpty() || !m_vault->isValid()) {
+        return;
+    }
+
+    int imported = 0;
+    QStringList errors;
+    QString lastPath;
+    for (const QString &path : paths) {
+        const Vault::Result result = m_vault->importPath(path, dir);
+        if (result.ok) {
+            ++imported;
+            lastPath = result.path;
+        } else {
+            errors << result.error;
+        }
+    }
+
+    if (imported > 0) {
+        const QModelIndex dirIndex = m_proxy->mapFromSource(m_model->index(dir));
+        if (dirIndex.isValid()) {
+            expand(dirIndex);
+        }
+        emit message(imported == 1 ? tr("Imported %1").arg(QFileInfo(lastPath).fileName())
+                                   : tr("Imported %1 items").arg(imported));
+    }
+    if (!errors.isEmpty()) {
+        QMessageBox::warning(this, tr("Error"), errors.join(QLatin1Char('\n')));
+    }
+}
+
+QString FileTree::dropTargetDir(const QPoint &pos) const
+{
+    const QModelIndex index = indexAt(pos);
+    if (!index.isValid()) {
+        return m_vault->root();
+    }
+    const QFileInfo info(m_model->filePath(m_proxy->mapToSource(index)));
+    return info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+}
+
+void FileTree::dragEnterEvent(QDragEnterEvent *event)
+{
+
+    if (m_vault->isValid() && event->mimeData()->hasUrls()) {
+        event->acceptProposedAction();
+    }
+}
+
+void FileTree::dragMoveEvent(QDragMoveEvent *event)
+{
+
+    if (m_vault->isValid() && event->mimeData()->hasUrls()) {
+        event->acceptProposedAction();
+    }
+}
+
+void FileTree::dropEvent(QDropEvent *event)
+{
+    if (!m_vault->isValid() || !event->mimeData()->hasUrls()) {
+        return;
+    }
+    QStringList paths;
+    for (const QUrl &url : event->mimeData()->urls()) {
+        if (url.isLocalFile()) {
+            paths << url.toLocalFile();
+        }
+    }
+    event->acceptProposedAction();
+    importPaths(paths, dropTargetDir(event->position().toPoint()));
 }

@@ -17,6 +17,7 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 - Markdown highlighting
 - Safe saving: atomic writes, UTF-8 only, BOM and CRLF preserved so Git diffs stay clean
 - Non-text files open with the system's default app instead of being damaged
+- Import files and folders into the vault (menu, tree menu or drag and drop)
 
 ## Shortcuts
 
@@ -24,6 +25,7 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 |---|---|
 | Ctrl+O | Open vault |
 | F2 / Del | Rename / delete in the file tree |
+| Ctrl+I | Import files |
 
 ## Build
 
@@ -48,7 +50,6 @@ src/
 
 ## Roadmap
 
-- Import files and folders
 - Notes to tasks
 - Code editor
 - Side-by-side code and notes windows

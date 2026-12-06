@@ -1,16 +1,17 @@
 #pragma once
 
+#include <QList>
 #include <QMainWindow>
 
 #include "app/Settings.h"
 
+class EditorTabs;
 class FileTree;
 class QAction;
 class QCloseEvent;
 class QLabel;
 class QSplitter;
 class QStackedWidget;
-class QTabWidget;
 class Vault;
 
 class MainWindow : public QMainWindow
@@ -44,7 +45,8 @@ private:
     FileTree *m_fileTree = nullptr;
     QStackedWidget *m_leftStack = nullptr;
     QSplitter *m_splitter = nullptr;
-    QTabWidget *m_tabs = nullptr;
+    EditorTabs *m_tabs = nullptr;
     QLabel *m_vaultLabel = nullptr;
     QAction *m_darkThemeAction = nullptr;
+    QList<QAction *> m_vaultActions;
 };

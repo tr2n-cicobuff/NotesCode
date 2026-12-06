@@ -71,6 +71,10 @@ void MainWindow::setupUi()
     m_splitter->setStretchFactor(1, 1);
     m_splitter->setSizes({240, 760});
 
+    m_splitter->setChildrenCollapsible(false);
+    m_leftStack->setMinimumWidth(140);
+    m_tabs->setMinimumWidth(240);
+
     setCentralWidget(m_splitter);
 
     m_vaultLabel = new QLabel(this);
@@ -110,6 +114,16 @@ void MainWindow::setupMenus()
     QAction *openVaultAction = fileMenu->addAction(tr("Open vault…"));
     openVaultAction->setShortcut(QKeySequence::Open);
     connect(openVaultAction, &QAction::triggered, this, &MainWindow::chooseVault);
+
+    fileMenu->addSeparator();
+
+    QAction *importFilesAction = fileMenu->addAction(tr("Import files…"));
+    importFilesAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_I));
+    connect(importFilesAction, &QAction::triggered, m_fileTree, &FileTree::importFilesDialog);
+
+    QAction *importFolderAction = fileMenu->addAction(tr("Import folder…"));
+    connect(importFolderAction, &QAction::triggered, m_fileTree, &FileTree::importFolderDialog);
+    m_vaultActions = {importFilesAction, importFolderAction};
 
     fileMenu->addSeparator();
 
@@ -181,6 +195,10 @@ void MainWindow::updateVaultState()
     }
 
     m_leftStack->setCurrentIndex(m_vault->isValid() ? 1 : 0);
+
+    for (QAction *action : m_vaultActions) {
+        action->setEnabled(m_vault->isValid());
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)

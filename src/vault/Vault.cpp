@@ -35,6 +35,50 @@ QString uniquePath(const QString &dir, const QString &fileName)
     }
 }
 
+QString importName(const QString &original)
+{
+    if (Vault::isValidName(original)) {
+        return original;
+    }
+    QString name = original;
+    for (QChar &ch : name) {
+        if (QStringLiteral("\\/:*?\"<>|").contains(ch) || ch.unicode() < 32) {
+            ch = QLatin1Char('_');
+        }
+    }
+    while (name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' '))) {
+        name.chop(1);
+    }
+    if (name.isEmpty() || !Vault::isValidName(name)) {
+        name.prepend(QLatin1Char('_'));
+    }
+    return Vault::isValidName(name) ? name : QStringLiteral("imported");
+}
+
+bool copyDirectory(const QString &from, const QString &to)
+{
+    if (!QDir().mkpath(to)) {
+        return false;
+    }
+    const QDir src(from);
+    const QFileInfoList entries =
+        src.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+    for (const QFileInfo &entry : entries) {
+        if (entry.isSymLink()) {
+            continue;
+        }
+        const QString target = QDir(to).filePath(importName(entry.fileName()));
+        if (entry.isDir()) {
+            if (!copyDirectory(entry.absoluteFilePath(), target)) {
+                return false;
+            }
+        } else if (!QFile::copy(entry.absoluteFilePath(), target)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 }
 
 Vault::Vault(QObject *parent)
@@ -242,6 +286,43 @@ Vault::Result Vault::moveToTrash(const QString &path)
     const QString target = uniquePath(trashPath, info.fileName());
     if (!QDir().rename(info.absoluteFilePath(), target)) {
         return Result::failure(tr("Could not move the item to the trash."));
+    }
+    return Result::success(target);
+}
+
+Vault::Result Vault::importPath(const QString &sourcePath, const QString &destDir)
+{
+    if (!isInside(destDir, true) || !QFileInfo(destDir).isDir()) {
+        return Result::failure(tr("The destination folder is not inside the vault."));
+    }
+
+    const QFileInfo info(sourcePath);
+    if (!info.exists() || info.isSymLink()) {
+        return Result::failure(tr("\"%1\" does not exist or is a link.").arg(info.fileName()));
+    }
+
+    const QString source = cleanAbsolute(sourcePath);
+    const QString dest = cleanAbsolute(destDir);
+
+    if (info.isDir() && (dest == source || dest.startsWith(source + QLatin1Char('/'), pathCase()))) {
+        return Result::failure(tr("A folder cannot be imported into itself."));
+    }
+
+    if (source.startsWith(QDir(m_root).filePath(kTrashDir) + QLatin1Char('/'), pathCase())) {
+        return Result::failure(tr("Items in the trash cannot be imported."));
+    }
+
+    const QString target = uniquePath(dest, importName(info.fileName()));
+
+    if (info.isDir()) {
+        if (!copyDirectory(source, target)) {
+
+            QDir(target).removeRecursively();
+            return Result::failure(tr("Could not copy the folder \"%1\".").arg(info.fileName()));
+        }
+    } else if (!QFile::copy(source, target)) {
+        QFile::remove(target);
+        return Result::failure(tr("Could not copy the file \"%1\".").arg(info.fileName()));
     }
     return Result::success(target);
 }

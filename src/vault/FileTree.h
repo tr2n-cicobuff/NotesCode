@@ -15,6 +15,11 @@ class FileTree : public QTreeView
 public:
     explicit FileTree(Vault *vault, QWidget *parent = nullptr);
 
+    void importFilesDialog();
+    void importFolderDialog();
+
+    void importPaths(const QStringList &paths, const QString &dir);
+
 signals:
 
     void fileActivated(const QString &path);
@@ -27,6 +32,10 @@ signals:
     void pathTrashed(const QString &path);
 
 protected:
+
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
     void currentChanged(const QModelIndex &current, const QModelIndex &previous) override;
 
@@ -47,6 +56,8 @@ private:
 
     QString targetDir() const;
 
+    QString dropTargetDir(const QPoint &pos) const;
+
     void handleResult(const Vault::Result &result, const QString &successMessage,
                       const QString &expandDir = QString());
 
@@ -56,6 +67,8 @@ private:
 
     QAction *m_newNoteAction = nullptr;
     QAction *m_newFolderAction = nullptr;
+    QAction *m_importFilesAction = nullptr;
+    QAction *m_importFolderAction = nullptr;
     QAction *m_renameAction = nullptr;
     QAction *m_deleteAction = nullptr;
 };
