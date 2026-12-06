@@ -18,6 +18,7 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 - Safe saving: atomic writes, UTF-8 only, BOM and CRLF preserved so Git diffs stay clean
 - Non-text files open with the system's default app instead of being damaged
 - Import files and folders into the vault (menu, tree menu or drag and drop)
+- Tasks: turn selected text into a `- [ ]` item in `tasks.md` with a link back to the note, toggle checkboxes with one shortcut
 
 ## Shortcuts
 
@@ -26,6 +27,9 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 | Ctrl+O | Open vault |
 | F2 / Del | Rename / delete in the file tree |
 | Ctrl+I | Import files |
+| Ctrl+T | Make task from selection |
+| Ctrl+Enter | Toggle task done |
+| Ctrl+Shift+T | Open `tasks.md` |
 
 ## Build
 
@@ -46,12 +50,12 @@ src/
   app/      main window, settings, themes
   vault/    vault file operations, file tree
   editor/   text editor, tabs, syntax highlighting
+  tasks/    task list logic
 ```
 
 ## Roadmap
 
-- Notes to tasks
-- Code editor
+- Code editor: syntax highlighting, find and replace
 - Side-by-side code and notes windows
 - Run code on desktop
 - Sync with a private GitHub repository (push, pull, conflict handling)

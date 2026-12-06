@@ -36,6 +36,12 @@ public:
     void setFilePath(const QString &path) { m_path = path; }
     QString errorString() const { return m_error; }
 
+    QString taskSourceText() const;
+
+    bool toggleTaskOnCurrentLine();
+
+    void appendAtEnd(const QString &text);
+
     int lineNumberAreaWidth() const;
     void lineNumberAreaPaintEvent(QPaintEvent *event);
 

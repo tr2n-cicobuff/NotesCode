@@ -28,6 +28,10 @@ protected:
 
 private slots:
 
+    void makeTask();
+    void toggleTask();
+    void openTasks();
+
     void chooseVault();
     void setDarkTheme(bool enabled);
 

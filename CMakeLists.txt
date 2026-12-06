@@ -27,6 +27,8 @@ qt_add_executable(NotesCode
     src/editor/Highlighter.cpp
     src/editor/EditorTabs.h
     src/editor/EditorTabs.cpp
+    src/tasks/TaskList.h
+    src/tasks/TaskList.cpp
 )
 
 target_include_directories(NotesCode PRIVATE src)

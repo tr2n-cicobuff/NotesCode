@@ -13,6 +13,10 @@ public:
 
     void setWelcomePage(QWidget *page, const QString &title);
 
+    TextEditor *currentEditor() const;
+
+    TextEditor *editorForPath(const QString &path) const;
+
     bool saveAll();
 
     bool closeAllFiles();

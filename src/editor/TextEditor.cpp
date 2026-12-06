@@ -10,9 +10,11 @@
 #include <QStringConverter>
 #include <QTextBlock>
 #include <QTextDocument>
+#include <QTextDocumentFragment>
 #include <QTimer>
 
 #include "editor/Highlighter.h"
+#include "tasks/TaskList.h"
 
 namespace {
 
@@ -307,4 +309,36 @@ void TextEditor::changeEvent(QEvent *event)
         }
         highlightCurrentLine();
     }
+}
+
+QString TextEditor::taskSourceText() const
+{
+    const QTextCursor cursor = textCursor();
+    if (cursor.hasSelection()) {
+
+        return cursor.selection().toPlainText().replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+    }
+    return cursor.block().text();
+}
+
+bool TextEditor::toggleTaskOnCurrentLine()
+{
+    const QTextBlock block = textCursor().block();
+    const int index = TaskList::checkboxIndex(block.text());
+    if (index < 0) {
+        return false;
+    }
+
+    QTextCursor edit(document());
+    edit.setPosition(block.position() + index);
+    edit.setPosition(block.position() + index + 1, QTextCursor::KeepAnchor);
+    edit.insertText(QString(TaskList::toggledMark(block.text().at(index))));
+    return true;
+}
+
+void TextEditor::appendAtEnd(const QString &text)
+{
+    QTextCursor edit(document());
+    edit.movePosition(QTextCursor::End);
+    edit.insertText(text);
 }

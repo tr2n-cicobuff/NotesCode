@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QCloseEvent>
 #include <QDir>
+#include <QFileInfo>
 #include <QFileDialog>
 #include <QLabel>
 #include <QMenuBar>
@@ -15,6 +16,8 @@
 
 #include "app/Theme.h"
 #include "editor/EditorTabs.h"
+#include "editor/TextEditor.h"
+#include "tasks/TaskList.h"
 #include "vault/FileTree.h"
 #include "vault/Vault.h"
 
@@ -131,12 +134,104 @@ void MainWindow::setupMenus()
     quitAction->setShortcut(QKeySequence::Quit);
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
+    QMenu *tasksMenu = menuBar()->addMenu(tr("&Tasks"));
+
+    QAction *makeTaskAction = tasksMenu->addAction(tr("Make task from selection"));
+    makeTaskAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_T));
+    connect(makeTaskAction, &QAction::triggered, this, &MainWindow::makeTask);
+
+    QAction *toggleTaskAction = tasksMenu->addAction(tr("Toggle task done"));
+    toggleTaskAction->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Return),
+                                    QKeySequence(Qt::CTRL | Qt::Key_Enter)});
+    connect(toggleTaskAction, &QAction::triggered, this, &MainWindow::toggleTask);
+
+    tasksMenu->addSeparator();
+
+    QAction *openTasksAction = tasksMenu->addAction(tr("Open tasks"));
+    openTasksAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
+    connect(openTasksAction, &QAction::triggered, this, &MainWindow::openTasks);
+
+    m_vaultActions << makeTaskAction << openTasksAction;
+
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
 
     m_darkThemeAction = viewMenu->addAction(tr("Dark theme"));
     m_darkThemeAction->setCheckable(true);
     m_darkThemeAction->setChecked(m_settings.darkTheme());
     connect(m_darkThemeAction, &QAction::toggled, this, &MainWindow::setDarkTheme);
+}
+
+void MainWindow::makeTask()
+{
+    if (!m_vault->isValid()) {
+        return;
+    }
+    TextEditor *source = m_tabs->currentEditor();
+    if (!source) {
+        statusBar()->showMessage(tr("Open a note first, then select the text for the task."), 5000);
+        return;
+    }
+
+    const QDir root(m_vault->root());
+    QString noteName = root.relativeFilePath(source->filePath());
+    if (noteName.startsWith(QStringLiteral(".."))) {
+        noteName = QFileInfo(source->filePath()).fileName();
+    }
+
+    const QString task = TaskList::formatTask(source->taskSourceText(), noteName);
+    if (task.isEmpty()) {
+        statusBar()->showMessage(tr("Nothing to make a task from. Select some text or put the cursor on a line."), 5000);
+        return;
+    }
+
+    const QString tasksPath = root.filePath(TaskList::fileName());
+
+    if (TextEditor *open = m_tabs->editorForPath(tasksPath)) {
+        const QString suffix = TaskList::textToAppend(open->toPlainText(), task);
+        if (suffix.isEmpty()) {
+            statusBar()->showMessage(tr("This task is already in %1").arg(TaskList::fileName()), 5000);
+        } else {
+            open->appendAtEnd(suffix);
+            statusBar()->showMessage(tr("Task added to %1").arg(TaskList::fileName()), 5000);
+        }
+        return;
+    }
+
+    const TaskList::Outcome outcome = TaskList::addToFile(tasksPath, task);
+    switch (outcome.status) {
+    case TaskList::Outcome::Status::Added:
+        statusBar()->showMessage(tr("Task added to %1").arg(TaskList::fileName()), 5000);
+        break;
+    case TaskList::Outcome::Status::Duplicate:
+        statusBar()->showMessage(tr("This task is already in %1").arg(TaskList::fileName()), 5000);
+        break;
+    case TaskList::Outcome::Status::Failed:
+        QMessageBox::warning(this, tr("Error"),
+                             tr("Could not add the task to %1:\n%2").arg(TaskList::fileName(), outcome.error));
+        break;
+    }
+}
+
+void MainWindow::toggleTask()
+{
+    TextEditor *editor = m_tabs->currentEditor();
+    if (!editor || !editor->toggleTaskOnCurrentLine()) {
+        statusBar()->showMessage(tr("There is no checkbox on this line."), 5000);
+    }
+}
+
+void MainWindow::openTasks()
+{
+    if (!m_vault->isValid()) {
+        return;
+    }
+    const QString path = QDir(m_vault->root()).filePath(TaskList::fileName());
+    QString error;
+    if (!TaskList::ensureFile(path, &error)) {
+        QMessageBox::warning(this, tr("Error"), tr("Could not create %1:\n%2").arg(TaskList::fileName(), error));
+        return;
+    }
+    m_tabs->openFile(path);
 }
 
 void MainWindow::restoreLayout()

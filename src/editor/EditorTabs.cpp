@@ -245,6 +245,17 @@ bool EditorTabs::closeAllFiles()
     return true;
 }
 
+TextEditor *EditorTabs::currentEditor() const
+{
+    return qobject_cast<TextEditor *>(currentWidget());
+}
+
+TextEditor *EditorTabs::editorForPath(const QString &path) const
+{
+    const int index = indexOfPath(path);
+    return index >= 0 ? qobject_cast<TextEditor *>(widget(index)) : nullptr;
+}
+
 void EditorTabs::onPathRenamed(const QString &oldPath, const QString &newPath)
 {
     for (int i = 0; i < count(); ++i) {
