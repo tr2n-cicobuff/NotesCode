@@ -34,6 +34,7 @@ FindBar::FindBar(QWidget *parent)
     closeButton->setToolTip(tr("Close (Esc)"));
     for (QPushButton *button : {previous, next, closeButton}) {
         button->setFixedWidth(30);
+
         button->setStyleSheet(QStringLiteral("padding: 4px 0;"));
         button->setFocusPolicy(Qt::NoFocus);
     }

@@ -29,6 +29,14 @@ qt_add_executable(NotesCode
     src/editor/FindBar.cpp
     src/editor/EditorTabs.h
     src/editor/EditorTabs.cpp
+    src/run/RunPlan.h
+    src/run/RunPlan.cpp
+    src/run/Tools.h
+    src/run/Tools.cpp
+    src/run/Runner.h
+    src/run/Runner.cpp
+    src/run/OutputPanel.h
+    src/run/OutputPanel.cpp
     src/tasks/TaskList.h
     src/tasks/TaskList.cpp
 )

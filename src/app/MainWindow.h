@@ -8,6 +8,9 @@
 class EditorTabs;
 class FileTree;
 class FindBar;
+class OutputPanel;
+class Runner;
+class QToolBar;
 class QAction;
 class QCloseEvent;
 class QLabel;
@@ -43,6 +46,10 @@ private slots:
     void findPrevious();
     void toggleComment();
 
+    void runCurrentFile();
+    void startRun(const QString &path, bool askForMissingTool);
+    void stopRun();
+
     void setSplitEditor(bool enabled);
     void moveCurrentTabToOtherPane();
     void movePageToOtherPane(QWidget *page);
@@ -74,6 +81,11 @@ private:
     QSplitter *m_paneSplitter = nullptr;
     EditorTabs *m_activePane = nullptr;
     QAction *m_splitAction = nullptr;
+    QSplitter *m_rightSplitter = nullptr;
+    OutputPanel *m_output = nullptr;
+    Runner *m_runner = nullptr;
+    QAction *m_runAction = nullptr;
+    QAction *m_stopAction = nullptr;
     FindBar *m_findBar = nullptr;
     QLabel *m_vaultLabel = nullptr;
     QAction *m_darkThemeAction = nullptr;

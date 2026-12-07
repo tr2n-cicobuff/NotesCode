@@ -69,3 +69,13 @@ void Settings::setPaneSplitterState(const QByteArray &state)
 {
     m_settings.setValue(kPaneSplitterState, state);
 }
+
+QString Settings::toolPath(const QString &tool) const
+{
+    return m_settings.value(QStringLiteral("tools/") + tool).toString();
+}
+
+void Settings::setToolPath(const QString &tool, const QString &path)
+{
+    m_settings.setValue(QStringLiteral("tools/") + tool, path);
+}

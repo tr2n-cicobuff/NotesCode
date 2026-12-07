@@ -11,6 +11,7 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 
 - Vault with a file tree: create, rename, delete (to a `.trash` folder), import files and folders (button or drag and drop)
 - Tabbed editor with autosave, line numbers, auto-indent and Markdown highlighting
+- Run code on the desktop: Python, C, C++ and Java, output panel with input, stop button, build errors in red
 - Two panes side by side: move tabs between them, one file open in one place only
 - Code editing: syntax highlighting for C/C++, Python and Java, block indent (Tab / Shift+Tab), comment toggle, find and replace
 - Safe saving: atomic writes, UTF-8 only, BOM and CRLF preserved so Git diffs stay clean
@@ -23,6 +24,8 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 | Shortcut | Action |
 |---|---|
 | Ctrl+O | Open vault |
+| Ctrl+N | New file |
+| Ctrl+Shift+N | New folder |
 | Ctrl+I | Import files |
 | Ctrl+T | Make task from selection |
 | Ctrl+Enter | Toggle task done |
@@ -33,6 +36,7 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 | F3 / Shift+F3 | Next / previous match |
 | Ctrl+\\ | Split editor into two panes |
 | Ctrl+Alt+Left / Right | Move tab to the other pane |
+| Ctrl+F5 / Shift+F5 | Run / stop the current file |
 | F2 / Del | Rename / delete in the file tree |
 
 ## Build
@@ -54,12 +58,12 @@ src/
   app/      main window, settings, themes
   vault/    vault file operations, file tree
   editor/   text editor, tabs, syntax highlighting
+  run/      run plan, process runner, output panel
   tasks/    task list logic
 ```
 
 ## Roadmap
 
-- Run code on desktop
 - Sync with a private GitHub repository (push, pull, conflict handling)
 - Android build
 

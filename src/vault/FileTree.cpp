@@ -95,8 +95,8 @@ FileTree::FileTree(Vault *vault, QWidget *parent)
 void FileTree::createActions()
 {
 
-    m_newNoteAction = new QAction(tr("New note…"), this);
-    connect(m_newNoteAction, &QAction::triggered, this, &FileTree::newNote);
+    m_newFileAction = new QAction(tr("New file…"), this);
+    connect(m_newFileAction, &QAction::triggered, this, &FileTree::newFile);
 
     m_newFolderAction = new QAction(tr("New folder…"), this);
     connect(m_newFolderAction, &QAction::triggered, this, &FileTree::newFolder);
@@ -183,7 +183,7 @@ void FileTree::showContextMenu(const QPoint &pos)
     }
 
     QMenu menu(this);
-    menu.addAction(m_newNoteAction);
+    menu.addAction(m_newFileAction);
     menu.addAction(m_newFolderAction);
     menu.addSeparator();
     menu.addAction(m_importFilesAction);
@@ -212,10 +212,12 @@ void FileTree::handleResult(const Vault::Result &result, const QString &successM
     emit message(successMessage);
 }
 
-void FileTree::newNote()
+void FileTree::newFile()
 {
     bool accepted = false;
-    const QString name = QInputDialog::getText(this, tr("New note"), tr("Name:"),
+    const QString name = QInputDialog::getText(this, tr("New file"),
+                                               tr("Name (for example main.py, Main.java, main.cpp).\n"
+                                                  "Without an extension a Markdown note (.md) is created:"),
                                                QLineEdit::Normal, QString(), &accepted);
     if (!accepted) {
         return;

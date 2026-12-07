@@ -20,6 +20,9 @@ public:
 
     void importPaths(const QStringList &paths, const QString &dir);
 
+    void newFile();
+    void newFolder();
+
 signals:
 
     void fileActivated(const QString &path);
@@ -44,8 +47,6 @@ private slots:
     void onActivated(const QModelIndex &proxyIndex);
     void showContextMenu(const QPoint &pos);
 
-    void newNote();
-    void newFolder();
     void renameCurrent();
     void deleteCurrent();
 
@@ -65,7 +66,7 @@ private:
     QFileSystemModel *m_model;
     QSortFilterProxyModel *m_proxy;
 
-    QAction *m_newNoteAction = nullptr;
+    QAction *m_newFileAction = nullptr;
     QAction *m_newFolderAction = nullptr;
     QAction *m_importFilesAction = nullptr;
     QAction *m_importFolderAction = nullptr;

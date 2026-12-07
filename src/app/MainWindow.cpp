@@ -8,6 +8,8 @@
 #include <QFileDialog>
 #include <QLabel>
 #include <QMenuBar>
+#include <QToolBar>
+#include <QStandardPaths>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSplitter>
@@ -18,6 +20,10 @@
 #include "app/Theme.h"
 #include "editor/EditorTabs.h"
 #include "editor/FindBar.h"
+#include "run/Tools.h"
+#include "run/Runner.h"
+#include "run/RunPlan.h"
+#include "run/OutputPanel.h"
 #include "editor/TextEditor.h"
 #include "tasks/TaskList.h"
 #include "vault/FileTree.h"
@@ -70,8 +76,34 @@ void MainWindow::setupUi()
     m_tabs = new EditorTabs(m_paneSplitter);
     m_tabs2 = new EditorTabs(m_paneSplitter);
     m_findBar = new FindBar(rightPane);
-    rightLayout->addWidget(m_paneSplitter, 1);
+
+    m_rightSplitter = new QSplitter(Qt::Vertical, rightPane);
+    m_rightSplitter->setChildrenCollapsible(false);
+    m_output = new OutputPanel(m_rightSplitter);
+    m_output->setMinimumHeight(110);
+    m_output->hide();
+    m_rightSplitter->addWidget(m_paneSplitter);
+    m_rightSplitter->addWidget(m_output);
+    m_rightSplitter->setStretchFactor(0, 3);
+    m_rightSplitter->setStretchFactor(1, 1);
+    rightLayout->addWidget(m_rightSplitter, 1);
     rightLayout->addWidget(m_findBar);
+
+    m_runner = new Runner(this);
+    connect(m_runner, &Runner::output, m_output, &OutputPanel::appendOutput);
+    connect(m_runner, &Runner::info, m_output, &OutputPanel::appendInfo);
+    connect(m_runner, &Runner::runningChanged, this, [this](bool running) {
+        m_output->setRunning(running);
+        m_stopAction->setEnabled(running);
+        m_runAction->setEnabled(!running && m_vault->isValid());
+    });
+    connect(m_output, &OutputPanel::stopRequested, this, &MainWindow::stopRun);
+    connect(m_output, &OutputPanel::closeRequested, this, [this] {
+        stopRun();
+        m_output->hide();
+    });
+    connect(m_output, &OutputPanel::inputSubmitted, m_runner, &Runner::sendInput);
+    connect(m_output, &OutputPanel::endOfInputRequested, m_runner, &Runner::closeInput);
 
     m_tabs->setDocumentMode(true);
     m_tabs->setWelcomePage(createWelcomePage(), tr("Welcome"));
@@ -157,13 +189,23 @@ void MainWindow::setupMenus()
 
     fileMenu->addSeparator();
 
+    QAction *newFileAction = fileMenu->addAction(tr("New file…"));
+    newFileAction->setShortcut(QKeySequence::New);
+    connect(newFileAction, &QAction::triggered, m_fileTree, &FileTree::newFile);
+
+    QAction *newFolderAction = fileMenu->addAction(tr("New folder…"));
+    newFolderAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
+    connect(newFolderAction, &QAction::triggered, m_fileTree, &FileTree::newFolder);
+
+    fileMenu->addSeparator();
+
     QAction *importFilesAction = fileMenu->addAction(tr("Import files…"));
     importFilesAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_I));
     connect(importFilesAction, &QAction::triggered, m_fileTree, &FileTree::importFilesDialog);
 
     QAction *importFolderAction = fileMenu->addAction(tr("Import folder…"));
     connect(importFolderAction, &QAction::triggered, m_fileTree, &FileTree::importFolderDialog);
-    m_vaultActions = {importFilesAction, importFolderAction};
+    m_vaultActions = {newFileAction, newFolderAction, importFilesAction, importFolderAction};
 
     fileMenu->addSeparator();
 
@@ -214,6 +256,24 @@ void MainWindow::setupMenus()
 
     m_vaultActions << makeTaskAction << openTasksAction;
 
+    QMenu *runMenu = menuBar()->addMenu(tr("&Run"));
+
+    m_runAction = runMenu->addAction(tr("Run file"));
+    m_runAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_F5));
+    connect(m_runAction, &QAction::triggered, this, &MainWindow::runCurrentFile);
+
+    m_stopAction = runMenu->addAction(tr("Stop"));
+    m_stopAction->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F5));
+    m_stopAction->setEnabled(false);
+    connect(m_stopAction, &QAction::triggered, this, &MainWindow::stopRun);
+
+    m_vaultActions << m_runAction;
+
+    QToolBar *runBar = addToolBar(tr("Run"));
+    runBar->setMovable(false);
+    runBar->addAction(m_runAction);
+    runBar->addAction(m_stopAction);
+
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
 
     m_splitAction = viewMenu->addAction(tr("Split editor"));
@@ -263,6 +323,86 @@ void MainWindow::toggleComment()
     if (TextEditor *editor = activeTabs()->currentEditor()) {
         editor->toggleComment();
     }
+}
+
+void MainWindow::runCurrentFile()
+{
+    TextEditor *editor = activeTabs()->currentEditor();
+    if (!editor || editor->filePath().isEmpty()) {
+        statusBar()->showMessage(tr("Open a code file first."), 5000);
+        return;
+    }
+    if (m_runner->isRunning()) {
+        statusBar()->showMessage(tr("Something is already running. Stop it first (Shift+F5)."), 5000);
+        return;
+    }
+
+    if (!editor->saveIfModified()) {
+        statusBar()->showMessage(tr("Could not save the file, not running."), 5000);
+        return;
+    }
+    startRun(editor->filePath(), true);
+}
+
+void MainWindow::startRun(const QString &path, bool askForMissingTool)
+{
+
+    const auto find = [this](const QString &tool) {
+        QString found = Tools::find(tool, m_settings.toolPath(tool));
+
+        const QString sibling = tool == QLatin1String("java") ? QStringLiteral("javac")
+                                : tool == QLatin1String("javac") ? QStringLiteral("java") : QString();
+        if (found.isEmpty() && !sibling.isEmpty()) {
+            const QString other = m_settings.toolPath(sibling);
+            if (!other.isEmpty()) {
+                found = QStandardPaths::findExecutable(tool, {QFileInfo(other).absolutePath()});
+            }
+        }
+        return found;
+    };
+
+    const RunPlan::Plan plan = RunPlan::make(path, m_runner->newBuildDir(), find);
+
+    if (!plan.ok()) {
+
+        if (askForMissingTool && !plan.missingTool.isEmpty()) {
+            QMessageBox box(QMessageBox::Question, tr("Program not found"), plan.error, QMessageBox::NoButton, this);
+            QPushButton *locate = box.addButton(tr("Locate..."), QMessageBox::AcceptRole);
+            box.addButton(QMessageBox::Cancel);
+            box.exec();
+            if (box.clickedButton() == locate) {
+#ifdef Q_OS_WIN
+                const QString filter = tr("Programs (*.exe);;All files (*)");
+#else
+                const QString filter = tr("All files (*)");
+#endif
+                const QString chosen = QFileDialog::getOpenFileName(
+                    this, tr("Locate %1").arg(plan.missingTool), QString(), filter);
+                if (!chosen.isEmpty()) {
+                    m_settings.setToolPath(plan.missingTool, chosen);
+                    startRun(path, false);
+                }
+            }
+            return;
+        }
+        m_output->show();
+        m_output->clear();
+        m_output->appendInfo(plan.error);
+        return;
+    }
+
+    m_output->setTitle(tr("Output: %1").arg(QFileInfo(path).fileName()));
+    m_output->clear();
+    if (!m_output->isVisible()) {
+        m_output->show();
+        m_rightSplitter->setSizes({300, 200});
+    }
+    m_runner->start(plan, QFileInfo(path).absolutePath());
+}
+
+void MainWindow::stopRun()
+{
+    m_runner->stop();
 }
 
 EditorTabs *MainWindow::activeTabs() const

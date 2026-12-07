@@ -26,6 +26,9 @@ public:
     QByteArray paneSplitterState() const;
     void setPaneSplitterState(const QByteArray &state);
 
+    QString toolPath(const QString &tool) const;
+    void setToolPath(const QString &tool, const QString &path);
+
 private:
 
     QSettings m_settings;
