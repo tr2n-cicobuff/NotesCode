@@ -152,6 +152,24 @@ void FileTree::onActivated(const QModelIndex &proxyIndex)
     emit fileActivated(m_model->filePath(sourceIndex));
 }
 
+void FileTree::revealPath(const QString &path)
+{
+    if (path.isEmpty() || !m_vault->isValid()) {
+        return;
+    }
+
+    const QModelIndex index = m_proxy->mapFromSource(m_model->index(path));
+    if (!index.isValid()) {
+        return;
+    }
+
+    for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent()) {
+        expand(parent);
+    }
+    setCurrentIndex(index);
+    scrollTo(index);
+}
+
 QString FileTree::currentPath() const
 {
     const QModelIndex current = currentIndex();

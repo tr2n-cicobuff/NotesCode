@@ -11,10 +11,13 @@
 #include <QToolBar>
 #include <QStandardPaths>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QToolButton>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "app/Theme.h"
@@ -25,6 +28,7 @@
 #include "run/RunPlan.h"
 #include "run/OutputPanel.h"
 #include "editor/TextEditor.h"
+#include "sync/SyncDialog.h"
 #include "tasks/TaskList.h"
 #include "vault/FileTree.h"
 #include "vault/Vault.h"
@@ -115,8 +119,44 @@ void MainWindow::setupUi()
     m_tabs2->setWelcomePage(emptyHint, tr("Pane 2"), false);
     m_tabs->setMinimumWidth(240);
     m_tabs2->setMinimumWidth(240);
+
+    auto *closePane = new QToolButton;
+    closePane->setObjectName(QStringLiteral("tabCloseButton"));
+    closePane->setText(QStringLiteral("×"));
+    closePane->setToolTip(tr("Close this pane (its tabs move to the first pane)"));
+    closePane->setAutoRaise(true);
+    connect(closePane, &QToolButton::clicked, this, [this] { m_splitAction->setChecked(false); });
+    m_tabs2->setCornerWidget(closePane, Qt::TopRightCorner);
     m_tabs2->hide();
     m_activePane = m_tabs;
+
+    m_sync = new SyncEngine(this);
+    m_sync->setTrasher([this](const QString &path) {
+        for (EditorTabs *pane : {m_tabs, m_tabs2}) {
+            pane->onPathAboutToBeTrashed(path);
+        }
+        const Vault::Result result = m_vault->moveToTrash(path);
+        if (result.ok) {
+            for (EditorTabs *pane : {m_tabs, m_tabs2}) {
+                pane->onPathTrashed(path);
+            }
+        }
+        return result.ok;
+    });
+    connect(m_sync, &SyncEngine::progress, this, [this](const QString &text) {
+        statusBar()->showMessage(text);
+    });
+    connect(m_sync, &SyncEngine::finished, this, &MainWindow::onSyncFinished);
+
+    m_diskTimer = new QTimer(this);
+    m_diskTimer->setInterval(1500);
+    connect(m_diskTimer, &QTimer::timeout, this, &MainWindow::checkExternalChanges);
+    m_diskTimer->start();
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive) {
+            checkExternalChanges();
+        }
+    });
 
     for (EditorTabs *pane : {m_tabs, m_tabs2}) {
 
@@ -124,6 +164,13 @@ void MainWindow::setupUi()
             if (pane == activeTabs()) {
                 m_findBar->setEditor(pane->currentEditor());
             }
+            if (pane->isVisible()) {
+                m_fileTree->revealPath(pane->pathAt(pane->currentIndex()));
+            }
+        });
+
+        connect(pane, &QTabWidget::tabBarClicked, this, [this, pane](int index) {
+            m_fileTree->revealPath(pane->pathAt(index));
         });
         connect(pane, &EditorTabs::moveToOtherPaneRequested, this, &MainWindow::movePageToOtherPane);
         connect(pane, &EditorTabs::message, this, [this](const QString &text) {
@@ -273,6 +320,27 @@ void MainWindow::setupMenus()
     runBar->setMovable(false);
     runBar->addAction(m_runAction);
     runBar->addAction(m_stopAction);
+
+    QMenu *syncMenu = menuBar()->addMenu(tr("&Sync"));
+
+    QAction *syncSettingsAction = syncMenu->addAction(tr("GitHub settings…"));
+    connect(syncSettingsAction, &QAction::triggered, this, &MainWindow::configureSync);
+
+    syncMenu->addSeparator();
+
+    m_pullAction = syncMenu->addAction(tr("Pull from GitHub"));
+    m_pullAction->setToolTip(tr("Download what changed on GitHub"));
+    connect(m_pullAction, &QAction::triggered, this, &MainWindow::pullFromGitHub);
+
+    m_pushAction = syncMenu->addAction(tr("Push to GitHub"));
+    m_pushAction->setToolTip(tr("Send what changed here to GitHub"));
+    connect(m_pushAction, &QAction::triggered, this, &MainWindow::pushToGitHub);
+
+    m_vaultActions << m_pullAction << m_pushAction;
+
+    runBar->addSeparator();
+    runBar->addAction(m_pullAction);
+    runBar->addAction(m_pushAction);
 
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
 
@@ -650,6 +718,205 @@ void MainWindow::updateVaultState()
     for (QAction *action : m_vaultActions) {
         action->setEnabled(m_vault->isValid());
     }
+}
+
+SyncEngine::Config MainWindow::syncConfig() const
+{
+    SyncEngine::Config config;
+    config.repo = m_settings.githubRepo();
+    config.branch = m_settings.githubBranch();
+    config.token = m_settings.githubToken();
+
+    const QString apiUrl = qEnvironmentVariable("NOTESCODE_GITHUB_API");
+    if (!apiUrl.isEmpty()) {
+        config.baseUrl = apiUrl;
+    }
+    return config;
+}
+
+void MainWindow::configureSync()
+{
+    SyncDialog dialog(m_sync, m_settings.githubRepo(), m_settings.githubBranch(), m_settings.githubToken(), this);
+    if (dialog.exec() == QDialog::Accepted) {
+        m_settings.setGithubRepo(dialog.repo());
+        m_settings.setGithubBranch(dialog.branch());
+        m_settings.setGithubToken(dialog.token());
+    }
+}
+
+bool MainWindow::prepareSync()
+{
+    if (!m_vault->isValid() || m_sync->isBusy()) {
+        return false;
+    }
+
+    if (m_settings.githubRepo().isEmpty() || m_settings.githubToken().isEmpty()) {
+        configureSync();
+        if (m_settings.githubRepo().isEmpty() || m_settings.githubToken().isEmpty()) {
+            return false;
+        }
+    }
+
+    checkExternalChanges();
+    const bool savedFirst = m_tabs->saveAll();
+    const bool savedSecond = m_tabs2->saveAll();
+    if (!savedFirst || !savedSecond) {
+        QMessageBox::warning(this, tr("Sync"), tr("Some files could not be saved. Fix that first and try again."));
+        return false;
+    }
+    return true;
+}
+
+void MainWindow::startSync(bool push)
+{
+    if (!prepareSync()) {
+        return;
+    }
+    m_syncTitle = push ? tr("Push to GitHub") : tr("Pull from GitHub");
+    m_pullAction->setEnabled(false);
+    m_pushAction->setEnabled(false);
+    statusBar()->showMessage(tr("%1...").arg(m_syncTitle));
+    if (push) {
+        m_sync->push(m_vault->root(), syncConfig());
+    } else {
+        m_sync->pull(m_vault->root(), syncConfig());
+    }
+}
+
+void MainWindow::pullFromGitHub()
+{
+    startSync(false);
+}
+
+void MainWindow::pushToGitHub()
+{
+    startSync(true);
+}
+
+void MainWindow::onSyncFinished(const SyncEngine::Result &result)
+{
+    m_pullAction->setEnabled(m_vault->isValid());
+    m_pushAction->setEnabled(m_vault->isValid());
+    statusBar()->clearMessage();
+    checkExternalChanges();
+
+    if (!result.ok) {
+        QMessageBox box(QMessageBox::Warning, m_syncTitle, result.error, QMessageBox::Ok, this);
+        if (!result.failed.isEmpty()) {
+            box.setDetailedText(result.failed.join(QLatin1Char('\n')));
+        }
+        box.exec();
+        return;
+    }
+
+    QStringList summary;
+    if (!result.downloaded.isEmpty()) {
+        summary << tr("Downloaded: %1").arg(result.downloaded.size());
+    }
+    if (!result.deletedLocal.isEmpty()) {
+        summary << tr("Moved to trash (deleted on GitHub): %1").arg(result.deletedLocal.size());
+    }
+    if (!result.uploaded.isEmpty()) {
+        summary << tr("Uploaded: %1").arg(result.uploaded.size());
+    }
+    if (!result.deletedRemote.isEmpty()) {
+        summary << tr("Deleted on GitHub: %1").arg(result.deletedRemote.size());
+    }
+
+    const bool needsAttention = !result.conflicts.isEmpty() || !result.failed.isEmpty() || !result.skipped.isEmpty();
+    if (!needsAttention) {
+        const QString text = summary.isEmpty() ? tr("Everything is up to date.") : summary.join(QLatin1Char('\n'));
+        QMessageBox::information(this, m_syncTitle, text);
+        statusBar()->showMessage(QString(text).replace(QLatin1Char('\n'), QStringLiteral(", ")), 8000);
+        return;
+    }
+
+    QStringList text = summary;
+    QStringList details;
+    if (!result.conflicts.isEmpty()) {
+        if (m_syncTitle == tr("Push to GitHub")) {
+            text << tr("Not sent, changed here and on GitHub: %1. Run Pull first: your version stays, "
+                       "and the GitHub version is saved next to it.").arg(result.conflicts.size());
+        } else {
+            text << tr("Conflicts: %1. Your version stayed, the GitHub version is saved next to it. "
+                       "Compare them, then run Push.").arg(result.conflicts.size());
+        }
+        details << result.conflicts;
+    }
+    if (!result.failed.isEmpty()) {
+        text << tr("Failed: %1").arg(result.failed.size());
+        details << result.failed;
+    }
+    if (!result.skipped.isEmpty()) {
+        text << tr("Skipped, larger than 5 MB: %1").arg(result.skipped.size());
+        details << result.skipped;
+    }
+    QMessageBox box(QMessageBox::Warning, m_syncTitle, text.join(QStringLiteral("\n")), QMessageBox::Ok, this);
+    box.setDetailedText(details.join(QLatin1Char('\n')));
+    box.exec();
+}
+
+void MainWindow::checkExternalChanges()
+{
+
+    if (m_checkingDisk || (m_sync && m_sync->isBusy())) {
+        return;
+    }
+    m_checkingDisk = true;
+
+    QList<QPointer<TextEditor>> editors;
+    for (EditorTabs *pane : {m_tabs, m_tabs2}) {
+        for (TextEditor *editor : pane->editors()) {
+            editors.append(editor);
+        }
+    }
+
+    for (const QPointer<TextEditor> &editor : std::as_const(editors)) {
+
+        if (!editor || editor->diskState() != TextEditor::DiskState::Changed) {
+            continue;
+        }
+        const QString path = editor->filePath();
+        const QString name = QFileInfo(path).fileName();
+
+        if (!editor->document()->isModified()) {
+
+            editor->reloadFromDisk();
+            statusBar()->showMessage(tr("%1 was changed on disk and reloaded.").arg(name), 5000);
+            continue;
+        }
+
+        QMessageBox box(QMessageBox::Question, tr("File changed on disk"),
+                        tr("\"%1\" was changed outside NotesCode, and you also have unsaved edits.").arg(name),
+                        QMessageBox::NoButton, this);
+        QPushButton *keepMine = box.addButton(tr("Keep my version"), QMessageBox::AcceptRole);
+        QPushButton *useDisk = box.addButton(tr("Load the version from disk"), QMessageBox::DestructiveRole);
+        box.setInformativeText(tr("If you load the disk version, your edits are saved next to the file as a copy."));
+        box.exec();
+
+        if (!editor) {
+            continue;
+        }
+        if (box.clickedButton() == useDisk) {
+
+            const QFileInfo info(path);
+            const QString base = info.completeBaseName();
+            const QString suffix = info.suffix().isEmpty() ? QString() : QStringLiteral(".") + info.suffix();
+            QString copy = info.absoluteDir().filePath(base + tr(" (unsaved copy)") + suffix);
+            for (int number = 2; QFileInfo::exists(copy); ++number) {
+                copy = info.absoluteDir().filePath(base + tr(" (unsaved copy %1)").arg(number) + suffix);
+            }
+            if (editor->saveCopy(copy)) {
+                editor->reloadFromDisk();
+                statusBar()->showMessage(tr("Your edits are saved as %1.").arg(QFileInfo(copy).fileName()), 8000);
+            } else {
+                QMessageBox::warning(this, tr("Error"), tr("Could not save a copy of your edits: %1").arg(editor->errorString()));
+            }
+        } else if (box.clickedButton() == keepMine) {
+            editor->save();
+        }
+    }
+    m_checkingDisk = false;
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)

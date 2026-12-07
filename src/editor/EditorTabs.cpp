@@ -68,6 +68,17 @@ QList<QWidget *> EditorTabs::filePages() const
     return pages;
 }
 
+QList<TextEditor *> EditorTabs::editors() const
+{
+    QList<TextEditor *> result;
+    for (QWidget *page : filePages()) {
+        if (auto *editor = qobject_cast<TextEditor *>(page)) {
+            result.append(editor);
+        }
+    }
+    return result;
+}
+
 void EditorTabs::tabInserted(int index)
 {
     QTabWidget::tabInserted(index);

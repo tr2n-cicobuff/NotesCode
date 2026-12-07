@@ -2,6 +2,7 @@
 
 #include <climits>
 #include <QPair>
+#include <QScrollBar>
 
 #include <QFile>
 #include <QFileInfo>
@@ -136,15 +137,12 @@ TextEditor::LoadResult TextEditor::load(const QString &path)
         m_highlighter = new Highlighter(document(), *m_language, isDarkPalette());
     }
 
+    updateDiskStamp();
     return LoadResult::Ok;
 }
 
-bool TextEditor::save()
+QByteArray TextEditor::encodedText() const
 {
-    if (m_path.isEmpty()) {
-        return true;
-    }
-
     QString text = toPlainText();
     if (m_crlf) {
         text.replace(QLatin1Char('\n'), QLatin1String("\r\n"));
@@ -153,6 +151,63 @@ bool TextEditor::save()
     if (m_hasBom) {
         data.prepend("\xEF\xBB\xBF");
     }
+    return data;
+}
+
+void TextEditor::updateDiskStamp()
+{
+    const QFileInfo info(m_path);
+    m_diskTime = info.lastModified();
+    m_diskSize = info.size();
+}
+
+TextEditor::DiskState TextEditor::diskState() const
+{
+    if (m_path.isEmpty()) {
+        return DiskState::Unchanged;
+    }
+    const QFileInfo info(m_path);
+    if (!info.exists()) {
+        return DiskState::Missing;
+    }
+    if (info.lastModified() != m_diskTime || info.size() != m_diskSize) {
+        return DiskState::Changed;
+    }
+    return DiskState::Unchanged;
+}
+
+TextEditor::LoadResult TextEditor::reloadFromDisk()
+{
+    const int position = textCursor().position();
+    const int scroll = verticalScrollBar()->value();
+    const LoadResult result = load(m_path);
+    if (result == LoadResult::Ok) {
+        QTextCursor cursor(document());
+        cursor.setPosition(qMin(position, qMax(0, document()->characterCount() - 1)));
+        setTextCursor(cursor);
+        verticalScrollBar()->setValue(scroll);
+    }
+    return result;
+}
+
+bool TextEditor::saveCopy(const QString &path)
+{
+    const QByteArray data = encodedText();
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
+        m_error = file.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool TextEditor::save()
+{
+    if (m_path.isEmpty()) {
+        return true;
+    }
+
+    const QByteArray data = encodedText();
 
     QSaveFile file(m_path);
     if (!file.open(QIODevice::WriteOnly)) {
@@ -168,6 +223,7 @@ bool TextEditor::save()
 
     document()->setModified(false);
     m_error.clear();
+    updateDiskStamp();
     return true;
 }
 
@@ -187,6 +243,10 @@ void TextEditor::detach()
 
 void TextEditor::autosave()
 {
+
+    if (diskState() == DiskState::Changed) {
+        return;
+    }
     saveIfModified();
 }
 

@@ -17,6 +17,8 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 - Safe saving: atomic writes, UTF-8 only, BOM and CRLF preserved so Git diffs stay clean
 - Non-text files open with the system's default app instead of being damaged
 - Tasks: turn selected text into a `- [ ]` item in `tasks.md` with a link back to the note, toggle checkboxes with one shortcut
+- Sync with a GitHub repository without installing Git: Pull and Push buttons, one commit per Push, a conflicting file keeps your version and saves GitHub's next to it
+- Files changed outside the app (another program, Pull) are reloaded in open tabs, with a prompt if you have unsaved edits
 - Light and dark themes
 
 ## Shortcuts
@@ -39,9 +41,20 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 | Ctrl+F5 / Shift+F5 | Run / stop the current file |
 | F2 / Del | Rename / delete in the file tree |
 
+## GitHub sync
+
+Open **Sync > GitHub settings**, enter the repository (`owner/name`), an optional branch and a token, and press **Test connection**.
+Create a fine-grained personal access token for that one repository with **Contents: Read and write**.
+The token is stored in the app's settings file on your computer in plain text.
+
+Pull downloads what changed on GitHub; Push sends what changed locally as a single commit.
+If a file changed on both sides, Push skips it and asks you to run Pull first; Pull keeps your file and saves
+the GitHub version as `name (conflict from GitHub).ext` so you can compare them.
+Not synced: `.git`, `.trash`, `.sync`, `.obsidian`, `node_modules`, `__pycache__` and files over 5 MB.
+
 ## Build
 
-Requirements: a C++17 compiler, CMake 3.21+ and Qt 6 (Widgets).
+Requirements: a C++17 compiler, CMake 3.21+ and Qt 6 (Widgets and Network).
 
 ```
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/your_kit
@@ -59,12 +72,12 @@ src/
   vault/    vault file operations, file tree
   editor/   text editor, tabs, syntax highlighting
   run/      run plan, process runner, output panel
+  sync/     GitHub sync: comparison logic, API client, Pull and Push engine, settings dialog
   tasks/    task list logic
 ```
 
 ## Roadmap
 
-- Sync with a private GitHub repository (push, pull, conflict handling)
 - Android build
 
 ## License

@@ -79,3 +79,33 @@ void Settings::setToolPath(const QString &tool, const QString &path)
 {
     m_settings.setValue(QStringLiteral("tools/") + tool, path);
 }
+
+QString Settings::githubRepo() const
+{
+    return m_settings.value(QStringLiteral("github/repo")).toString();
+}
+
+void Settings::setGithubRepo(const QString &repo)
+{
+    m_settings.setValue(QStringLiteral("github/repo"), repo);
+}
+
+QString Settings::githubBranch() const
+{
+    return m_settings.value(QStringLiteral("github/branch")).toString();
+}
+
+void Settings::setGithubBranch(const QString &branch)
+{
+    m_settings.setValue(QStringLiteral("github/branch"), branch);
+}
+
+QString Settings::githubToken() const
+{
+    return m_settings.value(QStringLiteral("github/token")).toString();
+}
+
+void Settings::setGithubToken(const QString &token)
+{
+    m_settings.setValue(QStringLiteral("github/token"), token);
+}

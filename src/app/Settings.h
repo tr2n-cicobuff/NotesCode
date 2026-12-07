@@ -29,6 +29,13 @@ public:
     QString toolPath(const QString &tool) const;
     void setToolPath(const QString &tool, const QString &path);
 
+    QString githubRepo() const;
+    void setGithubRepo(const QString &repo);
+    QString githubBranch() const;
+    void setGithubBranch(const QString &branch);
+    QString githubToken() const;
+    void setGithubToken(const QString &token);
+
 private:
 
     QSettings m_settings;

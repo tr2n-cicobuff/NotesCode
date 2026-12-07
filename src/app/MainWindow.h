@@ -4,12 +4,14 @@
 #include <QMainWindow>
 
 #include "app/Settings.h"
+#include "sync/SyncEngine.h"
 
 class EditorTabs;
 class FileTree;
 class FindBar;
 class OutputPanel;
 class Runner;
+class QTimer;
 class QToolBar;
 class QAction;
 class QCloseEvent;
@@ -56,6 +58,13 @@ private slots:
     void openFile(const QString &path);
     void onFocusChanged(QWidget *now);
 
+    void configureSync();
+    void pullFromGitHub();
+    void pushToGitHub();
+    void onSyncFinished(const SyncEngine::Result &result);
+
+    void checkExternalChanges();
+
 private:
     void setupUi();
     void setupMenus();
@@ -69,6 +78,10 @@ private:
     EditorTabs *paneOf(QWidget *page) const;
 
     TextEditor *editorForPath(const QString &path) const;
+
+    bool prepareSync();
+    SyncEngine::Config syncConfig() const;
+    void startSync(bool push);
 
     Settings m_settings;
 
@@ -89,5 +102,11 @@ private:
     FindBar *m_findBar = nullptr;
     QLabel *m_vaultLabel = nullptr;
     QAction *m_darkThemeAction = nullptr;
+    SyncEngine *m_sync = nullptr;
+    QAction *m_pullAction = nullptr;
+    QAction *m_pushAction = nullptr;
+    QString m_syncTitle;
+    QTimer *m_diskTimer = nullptr;
+    bool m_checkingDisk = false;
     QList<QAction *> m_vaultActions;
 };

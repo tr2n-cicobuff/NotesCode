@@ -23,6 +23,8 @@ public:
     void newFile();
     void newFolder();
 
+    void revealPath(const QString &path);
+
 signals:
 
     void fileActivated(const QString &path);

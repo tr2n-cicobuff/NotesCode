@@ -23,6 +23,10 @@ public:
 
     QList<QWidget *> filePages() const;
 
+    QList<TextEditor *> editors() const;
+
+    QString pathAt(int index) const { return (index >= 0 && index < count()) ? pathOfTab(index) : QString(); }
+
     TextEditor *currentEditor() const;
 
     TextEditor *editorForPath(const QString &path) const;

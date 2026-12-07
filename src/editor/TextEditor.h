@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDateTime>
 #include <QPlainTextEdit>
 #include <QList>
 #include <QPair>
@@ -35,6 +36,13 @@ public:
     bool save();
 
     bool saveIfModified();
+
+    enum class DiskState { Unchanged, Changed, Missing };
+    DiskState diskState() const;
+
+    LoadResult reloadFromDisk();
+
+    bool saveCopy(const QString &path);
 
     void detach();
 
@@ -94,8 +102,14 @@ private:
     QPair<int, int> selectedBlockRange() const;
     bool isDarkPalette() const;
 
+    QByteArray encodedText() const;
+
+    void updateDiskStamp();
+
     QString m_path;
     QString m_error;
+    QDateTime m_diskTime;
+    qint64 m_diskSize = -1;
     bool m_hasBom = false;
     bool m_crlf = false;
     bool m_loading = false;
