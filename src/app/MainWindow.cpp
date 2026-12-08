@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
+#include <QKeyEvent>
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QLabel>
@@ -20,8 +21,10 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "app/Platform.h"
 #include "app/Theme.h"
 #include "editor/EditorTabs.h"
+#include "editor/ExtraKeysBar.h"
 #include "editor/FindBar.h"
 #include "run/Tools.h"
 #include "run/Runner.h"
@@ -44,8 +47,24 @@ MainWindow::MainWindow(QWidget *parent)
     setupMenus();
     restoreLayout();
 
+#ifdef Q_OS_ANDROID
+
+    if (m_settings.vaultPath().isEmpty()) {
+        const QString notes = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/Notes");
+        QDir().mkpath(notes);
+        QFile welcome(notes + QStringLiteral("/Welcome.md"));
+        if (QDir(notes).isEmpty() && welcome.open(QIODevice::WriteOnly)) {
+            welcome.write("# Welcome\n\nThis is your notes folder.\n\n"
+                          "- Tap **Files** to open a note, or File > New file to create one.\n"
+                          "- Sync > GitHub settings, then Pull and Push, move your notes to and from GitHub.\n");
+        }
+        m_settings.setVaultPath(notes);
+    }
+#endif
     m_vault->setRoot(m_settings.vaultPath());
     updateVaultState();
+
+    showFilesPage(m_vault->isValid());
 }
 
 void MainWindow::setupUi()
@@ -70,18 +89,18 @@ void MainWindow::setupUi()
         statusBar()->showMessage(text, 5000);
     });
 
-    auto *rightPane = new QWidget(m_splitter);
-    auto *rightLayout = new QVBoxLayout(rightPane);
+    m_rightPane = new QWidget(m_splitter);
+    auto *rightLayout = new QVBoxLayout(m_rightPane);
     rightLayout->setContentsMargins(0, 0, 0, 0);
     rightLayout->setSpacing(0);
 
-    m_paneSplitter = new QSplitter(Qt::Horizontal, rightPane);
+    m_paneSplitter = new QSplitter(Qt::Horizontal, m_rightPane);
     m_paneSplitter->setChildrenCollapsible(false);
     m_tabs = new EditorTabs(m_paneSplitter);
     m_tabs2 = new EditorTabs(m_paneSplitter);
-    m_findBar = new FindBar(rightPane);
+    m_findBar = new FindBar(m_rightPane);
 
-    m_rightSplitter = new QSplitter(Qt::Vertical, rightPane);
+    m_rightSplitter = new QSplitter(Qt::Vertical, m_rightPane);
     m_rightSplitter->setChildrenCollapsible(false);
     m_output = new OutputPanel(m_rightSplitter);
     m_output->setMinimumHeight(110);
@@ -92,6 +111,38 @@ void MainWindow::setupUi()
     m_rightSplitter->setStretchFactor(1, 1);
     rightLayout->addWidget(m_rightSplitter, 1);
     rightLayout->addWidget(m_findBar);
+    if (Platform::compactLayout()) {
+
+        m_extraKeys = new ExtraKeysBar(m_rightPane);
+        rightLayout->addWidget(m_extraKeys);
+
+        auto sendKey = [this](int key, Qt::KeyboardModifiers modifiers) {
+            if (TextEditor *editor = activeTabs()->currentEditor()) {
+                QKeyEvent press(QEvent::KeyPress, key, modifiers);
+                QApplication::sendEvent(editor, &press);
+                QKeyEvent release(QEvent::KeyRelease, key, modifiers);
+                QApplication::sendEvent(editor, &release);
+            }
+        };
+        connect(m_extraKeys, &ExtraKeysBar::tabRequested, this, [sendKey] { sendKey(Qt::Key_Tab, Qt::NoModifier); });
+        connect(m_extraKeys, &ExtraKeysBar::backtabRequested, this,
+                [sendKey] { sendKey(Qt::Key_Backtab, Qt::ShiftModifier); });
+        connect(m_extraKeys, &ExtraKeysBar::undoRequested, this, [this] {
+            if (TextEditor *editor = activeTabs()->currentEditor()) {
+                editor->undo();
+            }
+        });
+        connect(m_extraKeys, &ExtraKeysBar::redoRequested, this, [this] {
+            if (TextEditor *editor = activeTabs()->currentEditor()) {
+                editor->redo();
+            }
+        });
+        connect(m_extraKeys, &ExtraKeysBar::textRequested, this, [this](const QString &text) {
+            if (TextEditor *editor = activeTabs()->currentEditor()) {
+                editor->insertPlainText(text);
+            }
+        });
+    }
 
     m_runner = new Runner(this);
     connect(m_runner, &Runner::output, m_output, &OutputPanel::appendOutput);
@@ -155,6 +206,15 @@ void MainWindow::setupUi()
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
         if (state == Qt::ApplicationActive) {
             checkExternalChanges();
+        } else if (Platform::compactLayout()) {
+
+            for (EditorTabs *pane : {m_tabs, m_tabs2}) {
+                for (TextEditor *editor : pane->editors()) {
+                    if (editor->diskState() != TextEditor::DiskState::Changed) {
+                        editor->saveIfModified();
+                    }
+                }
+            }
         }
     });
 
@@ -191,28 +251,36 @@ void MainWindow::setupUi()
     m_splitter->setSizes({240, 760});
 
     m_splitter->setChildrenCollapsible(false);
-    m_leftStack->setMinimumWidth(140);
-    rightPane->setMinimumWidth(240);
+
+    m_leftStack->setMinimumWidth(Platform::compactLayout() ? 0 : 140);
+    m_rightPane->setMinimumWidth(Platform::compactLayout() ? 0 : 240);
 
     setCentralWidget(m_splitter);
 
     m_vaultLabel = new QLabel(this);
     statusBar()->addPermanentWidget(m_vaultLabel);
+
+    m_vaultLabel->setVisible(!Platform::compactLayout());
 }
 
 QWidget *MainWindow::createWelcomePage()
 {
     auto *page = new QWidget;
 
-    auto *title = new QLabel(tr("<h2>NotesCode</h2>"
-                                "<p>Notes and code in one place.</p>"
-                                "<p>To get started, choose a vault folder — "
-                                "your notes and projects will live there.</p>"),
-                             page);
+    const QString intro = Platform::isAndroid()
+        ? tr("<h2>NotesCode</h2>"
+             "<p>Notes and code in one place.</p>"
+             "<p>Tap <b>Files</b> to open a note.</p>")
+        : tr("<h2>NotesCode</h2>"
+             "<p>Notes and code in one place.</p>"
+             "<p>To get started, choose a vault folder — "
+             "your notes and projects will live there.</p>");
+    auto *title = new QLabel(intro, page);
     title->setAlignment(Qt::AlignCenter);
     title->setWordWrap(true);
 
     auto *chooseButton = new QPushButton(tr("Choose folder…"), page);
+    chooseButton->setVisible(!Platform::isAndroid());
 
     connect(chooseButton, &QPushButton::clicked, this, &MainWindow::chooseVault);
 
@@ -230,11 +298,13 @@ void MainWindow::setupMenus()
 
     QMenu *fileMenu = menuBar()->addMenu(tr("&File"));
 
-    QAction *openVaultAction = fileMenu->addAction(tr("Open vault…"));
-    openVaultAction->setShortcut(QKeySequence::Open);
-    connect(openVaultAction, &QAction::triggered, this, &MainWindow::chooseVault);
+    if (!Platform::isAndroid()) {
+        QAction *openVaultAction = fileMenu->addAction(tr("Open vault…"));
+        openVaultAction->setShortcut(QKeySequence::Open);
+        connect(openVaultAction, &QAction::triggered, this, &MainWindow::chooseVault);
 
-    fileMenu->addSeparator();
+        fileMenu->addSeparator();
+    }
 
     QAction *newFileAction = fileMenu->addAction(tr("New file…"));
     newFileAction->setShortcut(QKeySequence::New);
@@ -244,6 +314,12 @@ void MainWindow::setupMenus()
     newFolderAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     connect(newFolderAction, &QAction::triggered, m_fileTree, &FileTree::newFolder);
 
+    QAction *renameAction = fileMenu->addAction(tr("Rename selected…"));
+    connect(renameAction, &QAction::triggered, m_fileTree, &FileTree::renameCurrent);
+
+    QAction *trashAction = fileMenu->addAction(tr("Move selected to trash…"));
+    connect(trashAction, &QAction::triggered, m_fileTree, &FileTree::deleteCurrent);
+
     fileMenu->addSeparator();
 
     QAction *importFilesAction = fileMenu->addAction(tr("Import files…"));
@@ -252,7 +328,7 @@ void MainWindow::setupMenus()
 
     QAction *importFolderAction = fileMenu->addAction(tr("Import folder…"));
     connect(importFolderAction, &QAction::triggered, m_fileTree, &FileTree::importFolderDialog);
-    m_vaultActions = {newFileAction, newFolderAction, importFilesAction, importFolderAction};
+    m_vaultActions = {newFileAction, newFolderAction, renameAction, trashAction, importFilesAction, importFolderAction};
 
     fileMenu->addSeparator();
 
@@ -303,13 +379,11 @@ void MainWindow::setupMenus()
 
     m_vaultActions << makeTaskAction << openTasksAction;
 
-    QMenu *runMenu = menuBar()->addMenu(tr("&Run"));
-
-    m_runAction = runMenu->addAction(tr("Run file"));
+    m_runAction = new QAction(tr("Run file"), this);
     m_runAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_F5));
     connect(m_runAction, &QAction::triggered, this, &MainWindow::runCurrentFile);
 
-    m_stopAction = runMenu->addAction(tr("Stop"));
+    m_stopAction = new QAction(tr("Stop"), this);
     m_stopAction->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F5));
     m_stopAction->setEnabled(false);
     connect(m_stopAction, &QAction::triggered, this, &MainWindow::stopRun);
@@ -318,8 +392,21 @@ void MainWindow::setupMenus()
 
     QToolBar *runBar = addToolBar(tr("Run"));
     runBar->setMovable(false);
-    runBar->addAction(m_runAction);
-    runBar->addAction(m_stopAction);
+    if (Platform::compactLayout()) {
+        m_filesAction = new QAction(tr("Files"), this);
+        m_filesAction->setCheckable(true);
+        connect(m_filesAction, &QAction::toggled, this, &MainWindow::showFilesPage);
+        runBar->addAction(m_filesAction);
+        runBar->addSeparator();
+    }
+    if (Platform::canRunPrograms()) {
+        QMenu *runMenu = menuBar()->addMenu(tr("&Run"));
+        runMenu->addAction(m_runAction);
+        runMenu->addAction(m_stopAction);
+        runBar->addAction(m_runAction);
+        runBar->addAction(m_stopAction);
+        runBar->addSeparator();
+    }
 
     QMenu *syncMenu = menuBar()->addMenu(tr("&Sync"));
 
@@ -338,23 +425,26 @@ void MainWindow::setupMenus()
 
     m_vaultActions << m_pullAction << m_pushAction;
 
-    runBar->addSeparator();
     runBar->addAction(m_pullAction);
     runBar->addAction(m_pushAction);
 
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
 
-    m_splitAction = viewMenu->addAction(tr("Split editor"));
+    m_splitAction = new QAction(tr("Split editor"), this);
     m_splitAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Backslash));
     m_splitAction->setCheckable(true);
     connect(m_splitAction, &QAction::toggled, this, &MainWindow::setSplitEditor);
 
-    QAction *moveAction = viewMenu->addAction(tr("Move tab to other pane"));
+    QAction *moveAction = new QAction(tr("Move tab to other pane"), this);
     moveAction->setShortcuts({QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right),
                               QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left)});
     connect(moveAction, &QAction::triggered, this, &MainWindow::moveCurrentTabToOtherPane);
 
-    viewMenu->addSeparator();
+    if (!Platform::compactLayout()) {
+        viewMenu->addAction(m_splitAction);
+        viewMenu->addAction(moveAction);
+        viewMenu->addSeparator();
+    }
 
     m_darkThemeAction = viewMenu->addAction(tr("Dark theme"));
     m_darkThemeAction->setCheckable(true);
@@ -519,6 +609,8 @@ void MainWindow::onFocusChanged(QWidget *now)
 void MainWindow::openFile(const QString &path)
 {
 
+    showFilesPage(false);
+
     for (EditorTabs *pane : {m_tabs, m_tabs2}) {
         if (pane->hasFile(path)) {
             m_activePane = pane;
@@ -527,6 +619,32 @@ void MainWindow::openFile(const QString &path)
         }
     }
     activeTabs()->openFile(path);
+}
+
+void MainWindow::showFilesPage(bool show)
+{
+    if (!Platform::compactLayout()) {
+        return;
+    }
+
+    const bool showList = show && m_vault->isValid();
+    m_leftStack->setVisible(showList);
+    m_rightPane->setVisible(!showList);
+    if (m_filesAction) {
+        const QSignalBlocker blocker(m_filesAction);
+        m_filesAction->setChecked(showList);
+    }
+}
+
+void MainWindow::keyPressEvent(QKeyEvent *event)
+{
+
+    if (event->key() == Qt::Key_Back && Platform::compactLayout() && !m_leftStack->isVisible()) {
+        showFilesPage(true);
+        event->accept();
+        return;
+    }
+    QMainWindow::keyPressEvent(event);
 }
 
 void MainWindow::setSplitEditor(bool enabled)
@@ -652,6 +770,13 @@ void MainWindow::openTasks()
 
 void MainWindow::restoreLayout()
 {
+
+    if (Platform::compactLayout()) {
+        if (!Platform::isAndroid()) {
+            resize(400, 800);
+        }
+        return;
+    }
 
     const QByteArray geometry = m_settings.windowGeometry();
     if (geometry.isEmpty() || !restoreGeometry(geometry)) {
@@ -934,10 +1059,12 @@ void MainWindow::closeEvent(QCloseEvent *event)
         }
     }
 
-    m_settings.setWindowGeometry(saveGeometry());
-    m_settings.setSplitterState(m_splitter->saveState());
-    m_settings.setSplitEditor(m_splitAction->isChecked());
-    m_settings.setPaneSplitterState(m_paneSplitter->saveState());
+    if (!Platform::compactLayout()) {
+        m_settings.setWindowGeometry(saveGeometry());
+        m_settings.setSplitterState(m_splitter->saveState());
+        m_settings.setSplitEditor(m_splitAction->isChecked());
+        m_settings.setPaneSplitterState(m_paneSplitter->saveState());
+    }
 
     QMainWindow::closeEvent(event);
 }

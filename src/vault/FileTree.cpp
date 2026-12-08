@@ -17,6 +17,8 @@
 #include <QSortFilterProxyModel>
 #include <QStringList>
 
+#include "app/Platform.h"
+
 namespace {
 
 class VaultFilterProxy : public QSortFilterProxyModel
@@ -85,8 +87,20 @@ FileTree::FileTree(Vault *vault, QWidget *parent)
     setContextMenuPolicy(Qt::CustomContextMenu);
 
     connect(m_vault, &Vault::rootChanged, this, &FileTree::onRootChanged);
+    if (Platform::compactLayout()) {
 
-    connect(this, &QTreeView::activated, this, &FileTree::onActivated);
+        setExpandsOnDoubleClick(false);
+        connect(this, &QTreeView::clicked, this, [this](const QModelIndex &index) {
+            if (m_model->isDir(m_proxy->mapToSource(index))) {
+                setExpanded(index, !isExpanded(index));
+            } else {
+                onActivated(index);
+            }
+        });
+    } else {
+
+        connect(this, &QTreeView::activated, this, &FileTree::onActivated);
+    }
     connect(this, &QWidget::customContextMenuRequested, this, &FileTree::showContextMenu);
 
     onRootChanged(m_vault->root());

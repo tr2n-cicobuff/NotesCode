@@ -23,6 +23,9 @@ public:
     void newFile();
     void newFolder();
 
+    void renameCurrent();
+    void deleteCurrent();
+
     void revealPath(const QString &path);
 
 signals:
@@ -48,9 +51,6 @@ private slots:
     void onRootChanged(const QString &root);
     void onActivated(const QModelIndex &proxyIndex);
     void showContextMenu(const QPoint &pos);
-
-    void renameCurrent();
-    void deleteCurrent();
 
 private:
     void createActions();

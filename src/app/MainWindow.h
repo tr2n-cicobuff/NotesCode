@@ -7,6 +7,7 @@
 #include "sync/SyncEngine.h"
 
 class EditorTabs;
+class ExtraKeysBar;
 class FileTree;
 class FindBar;
 class OutputPanel;
@@ -15,6 +16,7 @@ class QTimer;
 class QToolBar;
 class QAction;
 class QCloseEvent;
+class QKeyEvent;
 class QLabel;
 class QSplitter;
 class QStackedWidget;
@@ -32,6 +34,8 @@ public:
 protected:
 
     void closeEvent(QCloseEvent *event) override;
+
+    void keyPressEvent(QKeyEvent *event) override;
 
 private slots:
 
@@ -70,6 +74,8 @@ private:
     void setupMenus();
     void restoreLayout();
 
+    void showFilesPage(bool show);
+
     void updateVaultState();
     QWidget *createWelcomePage();
 
@@ -89,6 +95,9 @@ private:
     FileTree *m_fileTree = nullptr;
     QStackedWidget *m_leftStack = nullptr;
     QSplitter *m_splitter = nullptr;
+    QWidget *m_rightPane = nullptr;
+    ExtraKeysBar *m_extraKeys = nullptr;
+    QAction *m_filesAction = nullptr;
     EditorTabs *m_tabs = nullptr;
     EditorTabs *m_tabs2 = nullptr;
     QSplitter *m_paneSplitter = nullptr;

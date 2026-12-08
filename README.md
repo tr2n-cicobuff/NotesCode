@@ -3,7 +3,7 @@
 An offline-first notes and code editor written in C++17 with Qt 6 Widgets.
 Notes live in a plain folder (a "vault") of Markdown and text files, so they work with any other tool and with Git.
 
-> Work in progress. Desktop first, Android is planned.
+> Work in progress. Desktop first, Android support is in progress.
 >
 > This is a personal learning project. It is not intended for commercial use.
 
@@ -52,6 +52,13 @@ If a file changed on both sides, Push skips it and asks you to run Pull first; P
 the GitHub version as `name (conflict from GitHub).ext` so you can compare them.
 Not synced: `.git`, `.trash`, `.sync`, `.obsidian`, `node_modules`, `__pycache__` and files over 5 MB.
 
+## Android
+
+The same code builds for Android (Qt 6 for Android, CMake). On a phone the interface switches to one column:
+a file list (button **Files**) and the editor, a row of code keys (Tab, brackets, undo) above the keyboard,
+and a notes folder inside the app that you sync with **Pull** and **Push**. Running programs is desktop-only for now.
+To preview the phone layout on a computer, start the app with the environment variable `NOTESCODE_PHONE=1`.
+
 ## Build
 
 Requirements: a C++17 compiler, CMake 3.21+ and Qt 6 (Widgets and Network).
@@ -68,9 +75,9 @@ Or open `CMakeLists.txt` in Qt Creator and press Run.
 ```
 src/
   main.cpp
-  app/      main window, settings, themes
+  app/      main window, settings, themes, platform checks
   vault/    vault file operations, file tree
-  editor/   text editor, tabs, syntax highlighting
+  editor/   text editor, tabs, syntax highlighting, extra keys for the phone
   run/      run plan, process runner, output panel
   sync/     GitHub sync: comparison logic, API client, Pull and Push engine, settings dialog
   tasks/    task list logic
@@ -78,7 +85,7 @@ src/
 
 ## Roadmap
 
-- Android build
+- Run code on the phone through Termux
 
 ## License
 

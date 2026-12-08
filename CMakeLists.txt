@@ -13,6 +13,7 @@ qt_add_executable(NotesCode
     src/main.cpp
     src/app/MainWindow.h
     src/app/MainWindow.cpp
+    src/app/Platform.h
     src/app/Settings.h
     src/app/Settings.cpp
     src/app/Theme.h
@@ -29,6 +30,8 @@ qt_add_executable(NotesCode
     src/editor/FindBar.cpp
     src/editor/EditorTabs.h
     src/editor/EditorTabs.cpp
+    src/editor/ExtraKeysBar.h
+    src/editor/ExtraKeysBar.cpp
     src/run/RunPlan.h
     src/run/RunPlan.cpp
     src/run/Tools.h
@@ -55,6 +58,23 @@ target_link_libraries(NotesCode PRIVATE Qt6::Widgets Qt6::Network)
 
 if(MSVC)
     target_compile_options(NotesCode PRIVATE /utf-8)
+endif()
+
+if(ANDROID)
+    include(FetchContent)
+    FetchContent_Declare(
+        android_openssl
+        DOWNLOAD_EXTRACT_TIMESTAMP true
+        URL https://github.com/KDAB/android_openssl/archive/refs/heads/master.zip
+    )
+    FetchContent_MakeAvailable(android_openssl)
+    include(${android_openssl_SOURCE_DIR}/android_openssl.cmake)
+    add_android_openssl_libraries(NotesCode)
+
+    set_target_properties(NotesCode PROPERTIES
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+        QT_ANDROID_VERSION_CODE 1
+    )
 endif()
 
 set_target_properties(NotesCode PROPERTIES

@@ -7,13 +7,15 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "app/Platform.h"
+
 SyncDialog::SyncDialog(SyncEngine *engine, const QString &repo, const QString &branch, const QString &token,
                        QWidget *parent)
     : QDialog(parent)
     , m_engine(engine)
 {
     setWindowTitle(tr("GitHub settings"));
-    setMinimumWidth(460);
+    setMinimumWidth(Platform::compactLayout() ? 0 : 460);
 
     m_repo = new QLineEdit(repo, this);
     m_repo->setPlaceholderText(tr("owner/name, for example anna/notes"));

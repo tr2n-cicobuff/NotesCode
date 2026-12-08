@@ -5,6 +5,8 @@
 #include <QPalette>
 #include <QStyleFactory>
 
+#include "app/Platform.h"
+
 namespace {
 
 struct Colors {
@@ -94,6 +96,26 @@ QString makeStyleSheet(const Colors &c)
              c.text.name(), c.accentText.name(), c.mutedText.name());
 }
 
+QString makeCompactStyleSheet(const Colors &c)
+{
+    return QStringLiteral(
+               "QTabBar::tab { padding: 12px 16px; }"
+               "QToolButton#tabCloseButton { padding: 6px 10px 8px 10px; font-size: 18px; }"
+               "QTreeView::item { padding: 10px 4px; }"
+               "QToolBar { spacing: 6px; }"
+               "QToolBar QToolButton { padding: 10px 14px; }"
+               "QMenuBar::item { padding: 10px 12px; }"
+               "QMenu::item { padding: 12px 28px; }"
+               "QPushButton { padding: 10px 16px; min-height: 28px; }"
+               "QLineEdit { padding: 8px; }"
+
+               "QToolButton#extraKey { background: %1; border: 1px solid %2; border-radius: 6px;"
+               "  min-width: 34px; padding: 10px 6px; font-size: 16px; }"
+               "QToolButton#extraKey:pressed { background: %3; }"
+               "QScrollBar:vertical { width: 14px; }")
+        .arg(c.button.name(), c.alternate.name(), c.accent.name());
+}
+
 }
 
 namespace Theme {
@@ -105,7 +127,11 @@ void apply(Mode mode)
 
     const Colors colors = (mode == Mode::Dark) ? darkColors() : lightColors();
     QApplication::setPalette(makePalette(colors));
-    qApp->setStyleSheet(makeStyleSheet(colors));
+    QString sheet = makeStyleSheet(colors);
+    if (Platform::compactLayout()) {
+        sheet += makeCompactStyleSheet(colors);
+    }
+    qApp->setStyleSheet(sheet);
 }
 
 }
