@@ -1,5 +1,7 @@
 #include "Settings.h"
 
+#include <QUuid>
+
 namespace {
 const char *const kVaultPath = "vault/path";
 const char *const kDarkTheme = "ui/darkTheme";
@@ -108,4 +110,15 @@ QString Settings::githubToken() const
 void Settings::setGithubToken(const QString &token)
 {
     m_settings.setValue(QStringLiteral("github/token"), token);
+}
+
+QString Settings::termuxToken()
+{
+    QString token = m_settings.value(QStringLiteral("termux/token")).toString();
+    if (token.isEmpty()) {
+
+        token = QUuid::createUuid().toString(QUuid::Id128);
+        m_settings.setValue(QStringLiteral("termux/token"), token);
+    }
+    return token;
 }

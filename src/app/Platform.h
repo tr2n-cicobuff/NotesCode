@@ -19,9 +19,10 @@ inline bool compactLayout()
     return compact;
 }
 
-inline constexpr bool canRunPrograms()
+inline bool remoteRun()
 {
-    return !isAndroid();
+    static const bool remote = isAndroid() || qEnvironmentVariableIntValue("NOTESCODE_REMOTE_RUN") != 0;
+    return remote;
 }
 
 }

@@ -27,7 +27,9 @@
 #include "editor/ExtraKeysBar.h"
 #include "editor/FindBar.h"
 #include "run/Tools.h"
+#include "run/RemoteRunner.h"
 #include "run/Runner.h"
+#include "run/TermuxDialog.h"
 #include "run/RunPlan.h"
 #include "run/OutputPanel.h"
 #include "editor/TextEditor.h"
@@ -145,20 +147,24 @@ void MainWindow::setupUi()
     }
 
     m_runner = new Runner(this);
-    connect(m_runner, &Runner::output, m_output, &OutputPanel::appendOutput);
-    connect(m_runner, &Runner::info, m_output, &OutputPanel::appendInfo);
-    connect(m_runner, &Runner::runningChanged, this, [this](bool running) {
-        m_output->setRunning(running);
-        m_stopAction->setEnabled(running);
-        m_runAction->setEnabled(!running && m_vault->isValid());
-    });
+    m_remote = new RemoteRunner(this);
+
+    for (RunnerBase *backend : {static_cast<RunnerBase *>(m_runner), static_cast<RunnerBase *>(m_remote)}) {
+        connect(backend, &RunnerBase::output, m_output, &OutputPanel::appendOutput);
+        connect(backend, &RunnerBase::info, m_output, &OutputPanel::appendInfo);
+        connect(backend, &RunnerBase::runningChanged, this, [this](bool running) {
+            m_output->setRunning(running);
+            m_stopAction->setEnabled(running);
+            m_runAction->setEnabled(!running && m_vault->isValid());
+        });
+    }
     connect(m_output, &OutputPanel::stopRequested, this, &MainWindow::stopRun);
     connect(m_output, &OutputPanel::closeRequested, this, [this] {
         stopRun();
         m_output->hide();
     });
-    connect(m_output, &OutputPanel::inputSubmitted, m_runner, &Runner::sendInput);
-    connect(m_output, &OutputPanel::endOfInputRequested, m_runner, &Runner::closeInput);
+    connect(m_output, &OutputPanel::inputSubmitted, this, [this](const QString &line) { runner()->sendInput(line); });
+    connect(m_output, &OutputPanel::endOfInputRequested, this, [this] { runner()->closeInput(); });
 
     m_tabs->setDocumentMode(true);
     m_tabs->setWelcomePage(createWelcomePage(), tr("Welcome"));
@@ -399,13 +405,16 @@ void MainWindow::setupMenus()
         runBar->addAction(m_filesAction);
         runBar->addSeparator();
     }
-    if (Platform::canRunPrograms()) {
-        QMenu *runMenu = menuBar()->addMenu(tr("&Run"));
-        runMenu->addAction(m_runAction);
-        runMenu->addAction(m_stopAction);
-        runBar->addAction(m_runAction);
-        runBar->addAction(m_stopAction);
-        runBar->addSeparator();
+    QMenu *runMenu = menuBar()->addMenu(tr("&Run"));
+    runMenu->addAction(m_runAction);
+    runMenu->addAction(m_stopAction);
+    runBar->addAction(m_runAction);
+    runBar->addAction(m_stopAction);
+    runBar->addSeparator();
+    if (Platform::remoteRun()) {
+
+        runMenu->addSeparator();
+        runMenu->addAction(tr("Set up Termux…"), this, [this] { TermuxDialog(m_settings.termuxToken(), this).exec(); });
     }
 
     QMenu *syncMenu = menuBar()->addMenu(tr("&Sync"));
@@ -490,7 +499,7 @@ void MainWindow::runCurrentFile()
         statusBar()->showMessage(tr("Open a code file first."), 5000);
         return;
     }
-    if (m_runner->isRunning()) {
+    if (runner()->isRunning()) {
         statusBar()->showMessage(tr("Something is already running. Stop it first (Shift+F5)."), 5000);
         return;
     }
@@ -499,7 +508,27 @@ void MainWindow::runCurrentFile()
         statusBar()->showMessage(tr("Could not save the file, not running."), 5000);
         return;
     }
-    startRun(editor->filePath(), true);
+    if (Platform::remoteRun()) {
+        startRemoteRun(editor->filePath());
+    } else {
+        startRun(editor->filePath(), true);
+    }
+}
+
+void MainWindow::startRemoteRun(const QString &path)
+{
+    m_output->setTitle(tr("Output: %1").arg(QFileInfo(path).fileName()));
+    m_output->clear();
+    if (!m_output->isVisible()) {
+        m_output->show();
+        m_rightSplitter->setSizes({300, 200});
+    }
+    m_remote->start(path, m_settings.termuxToken());
+}
+
+RunnerBase *MainWindow::runner() const
+{
+    return Platform::remoteRun() ? static_cast<RunnerBase *>(m_remote) : static_cast<RunnerBase *>(m_runner);
 }
 
 void MainWindow::startRun(const QString &path, bool askForMissingTool)
@@ -560,7 +589,7 @@ void MainWindow::startRun(const QString &path, bool askForMissingTool)
 
 void MainWindow::stopRun()
 {
-    m_runner->stop();
+    runner()->stop();
 }
 
 EditorTabs *MainWindow::activeTabs() const

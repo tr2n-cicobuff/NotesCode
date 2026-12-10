@@ -10,8 +10,9 @@
 #include <memory>
 
 #include "run/RunPlan.h"
+#include "run/RunnerBase.h"
 
-class Runner : public QObject
+class Runner : public RunnerBase
 {
     Q_OBJECT
 
@@ -19,28 +20,15 @@ public:
     explicit Runner(QObject *parent = nullptr);
     ~Runner() override;
 
-    bool isRunning() const { return m_running; }
+    bool isRunning() const override { return m_running; }
 
     QString newBuildDir();
 
     void start(const RunPlan::Plan &plan, const QString &workingDir);
 
-    void stop();
-
-    void sendInput(const QString &line);
-
-    void closeInput();
-
-    static constexpr qint64 kMaxOutputBytes = 1024 * 1024;
-
-signals:
-
-    void output(const QString &text, bool isError);
-
-    void info(const QString &text);
-    void runningChanged(bool running);
-
-    void finished(bool success);
+    void stop() override;
+    void sendInput(const QString &line) override;
+    void closeInput() override;
 
 private:
     void startNextStep();

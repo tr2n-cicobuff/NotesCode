@@ -12,6 +12,8 @@ class FileTree;
 class FindBar;
 class OutputPanel;
 class Runner;
+class RemoteRunner;
+class RunnerBase;
 class QTimer;
 class QToolBar;
 class QAction;
@@ -54,6 +56,8 @@ private slots:
 
     void runCurrentFile();
     void startRun(const QString &path, bool askForMissingTool);
+
+    void startRemoteRun(const QString &path);
     void stopRun();
 
     void setSplitEditor(bool enabled);
@@ -106,6 +110,9 @@ private:
     QSplitter *m_rightSplitter = nullptr;
     OutputPanel *m_output = nullptr;
     Runner *m_runner = nullptr;
+    RemoteRunner *m_remote = nullptr;
+
+    RunnerBase *runner() const;
     QAction *m_runAction = nullptr;
     QAction *m_stopAction = nullptr;
     FindBar *m_findBar = nullptr;

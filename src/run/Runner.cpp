@@ -10,7 +10,7 @@
 #endif
 
 Runner::Runner(QObject *parent)
-    : QObject(parent)
+    : RunnerBase(parent)
     , m_process(new QProcess(this))
 {
     connect(m_process, &QProcess::readyReadStandardOutput, this, &Runner::onReadyReadStdout);

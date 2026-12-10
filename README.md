@@ -11,7 +11,7 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 
 - Vault with a file tree: create, rename, delete (to a `.trash` folder), import files and folders (button or drag and drop)
 - Tabbed editor with autosave, line numbers, auto-indent and Markdown highlighting
-- Run code on the desktop: Python, C, C++ and Java, output panel with input, stop button, build errors in red
+- Run code: Python, C, C++ and Java, on the desktop directly or on Android through Termux; output panel with input, stop button, build errors in red
 - Two panes side by side: move tabs between them, one file open in one place only
 - Code editing: syntax highlighting for C/C++, Python and Java, block indent (Tab / Shift+Tab), comment toggle, find and replace
 - Safe saving: atomic writes, UTF-8 only, BOM and CRLF preserved so Git diffs stay clean
@@ -56,7 +56,8 @@ Not synced: `.git`, `.trash`, `.sync`, `.obsidian`, `node_modules`, `__pycache__
 
 The same code builds for Android (Qt 6 for Android, CMake). On a phone the interface switches to one column:
 a file list (button **Files**) and the editor, a row of code keys (Tab, brackets, undo) above the keyboard,
-and a notes folder inside the app that you sync with **Pull** and **Push**. Running programs is desktop-only for now.
+and a notes folder inside the app that you sync with **Pull** and **Push**. Code runs in Termux: the app sends the file to a small helper script (`termux/notescode-runner.py`)
+listening on localhost, protected by a random token, and shows its output.
 To preview the phone layout on a computer, start the app with the environment variable `NOTESCODE_PHONE=1`.
 
 ## Build
@@ -78,14 +79,14 @@ src/
   app/      main window, settings, themes, platform checks
   vault/    vault file operations, file tree
   editor/   text editor, tabs, syntax highlighting, extra keys for the phone
-  run/      run plan, process runner, output panel
+  run/      run plan, local and Termux runners, output panel
   sync/     GitHub sync: comparison logic, API client, Pull and Push engine, settings dialog
   tasks/    task list logic
 ```
 
 ## Roadmap
 
-- Run code on the phone through Termux
+- Polish after testing on a real phone
 
 ## License
 

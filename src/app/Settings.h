@@ -36,6 +36,8 @@ public:
     QString githubToken() const;
     void setGithubToken(const QString &token);
 
+    QString termuxToken();
+
 private:
 
     QSettings m_settings;

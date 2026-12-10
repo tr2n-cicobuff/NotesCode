@@ -36,8 +36,13 @@ qt_add_executable(NotesCode
     src/run/RunPlan.cpp
     src/run/Tools.h
     src/run/Tools.cpp
+    src/run/RunnerBase.h
     src/run/Runner.h
     src/run/Runner.cpp
+    src/run/RemoteRunner.h
+    src/run/RemoteRunner.cpp
+    src/run/TermuxDialog.h
+    src/run/TermuxDialog.cpp
     src/run/OutputPanel.h
     src/run/OutputPanel.cpp
     src/sync/SyncPlan.h
@@ -50,6 +55,12 @@ qt_add_executable(NotesCode
     src/sync/SyncDialog.cpp
     src/tasks/TaskList.h
     src/tasks/TaskList.cpp
+)
+
+qt_add_resources(NotesCode termux
+    PREFIX "/termux"
+    BASE termux
+    FILES termux/notescode-runner.py
 )
 
 target_include_directories(NotesCode PRIVATE src)
