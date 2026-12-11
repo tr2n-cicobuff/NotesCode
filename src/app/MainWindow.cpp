@@ -66,7 +66,16 @@ MainWindow::MainWindow(QWidget *parent)
     m_vault->setRoot(m_settings.vaultPath());
     updateVaultState();
 
-    showFilesPage(m_vault->isValid());
+    const bool restored = restoreSession();
+    if (restored) {
+
+        QTimer::singleShot(400, this, [this] {
+            if (EditorTabs *pane = activeTabs()) {
+                m_fileTree->revealPath(pane->pathAt(pane->currentIndex()));
+            }
+        });
+    }
+    showFilesPage(m_vault->isValid() && !restored);
 }
 
 void MainWindow::setupUi()
@@ -221,6 +230,7 @@ void MainWindow::setupUi()
                     }
                 }
             }
+            saveSession();
         }
     });
 
@@ -1073,6 +1083,59 @@ void MainWindow::checkExternalChanges()
     m_checkingDisk = false;
 }
 
+void MainWindow::saveSession()
+{
+    if (!m_vault->isValid()) {
+        return;
+    }
+    int pane = 0;
+    for (EditorTabs *tabs : {m_tabs, m_tabs2}) {
+        QStringList files;
+        int current = -1;
+        for (int i = 0; i < tabs->count(); ++i) {
+            const QString path = tabs->pathAt(i);
+            if (path.isEmpty()) {
+                continue;
+            }
+            if (i == tabs->currentIndex()) {
+                current = static_cast<int>(files.size());
+            }
+            files << path;
+        }
+        m_settings.setSession(m_vault->root(), pane++, files, current);
+    }
+}
+
+bool MainWindow::restoreSession()
+{
+
+    if (!m_vault->isValid() || m_settings.sessionVault() != m_vault->root()) {
+        return false;
+    }
+    const QString prefix = QDir::cleanPath(m_vault->root()) + QLatin1Char('/');
+    bool opened = false;
+    int pane = 0;
+    for (EditorTabs *tabs : {m_tabs, m_tabs2}) {
+
+        EditorTabs *target = (tabs == m_tabs2 && !m_splitAction->isChecked()) ? m_tabs : tabs;
+        const QStringList files = m_settings.sessionFiles(pane);
+        const int current = m_settings.sessionCurrent(pane);
+        for (const QString &path : files) {
+
+            if (QDir::cleanPath(path).startsWith(prefix, Vault::pathCase()) && QFileInfo(path).isFile()) {
+                target->openFile(path);
+                opened = true;
+            }
+        }
+
+        if (target == tabs && current >= 0 && current < files.size() && QFileInfo(files.at(current)).isFile()) {
+            tabs->openFile(files.at(current));
+        }
+        ++pane;
+    }
+    return opened;
+}
+
 void MainWindow::closeEvent(QCloseEvent *event)
 {
 
@@ -1087,6 +1150,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
             return;
         }
     }
+
+    saveSession();
 
     if (!Platform::compactLayout()) {
         m_settings.setWindowGeometry(saveGeometry());

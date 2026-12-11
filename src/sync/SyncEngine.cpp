@@ -10,6 +10,8 @@
 #include <QSaveFile>
 #include <QTimer>
 
+#include "vault/Vault.h"
+
 using namespace SyncPlan;
 
 namespace {
@@ -365,6 +367,8 @@ void SyncEngine::processPull()
             emit progress(tr("Removing %1").arg(item.path));
             const bool removed = m_trasher ? m_trasher(absolute) : QFile::remove(absolute);
             if (removed) {
+
+                Vault::removeEmptyParents(absolute, m_job->root);
                 m_job->state.remove(item.path);
                 m_job->result.deletedLocal << item.path;
                 m_job->result.changedPaths << absolute;

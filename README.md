@@ -18,6 +18,7 @@ Notes live in a plain folder (a "vault") of Markdown and text files, so they wor
 - Non-text files open with the system's default app instead of being damaged
 - Tasks: turn selected text into a `- [ ]` item in `tasks.md` with a link back to the note, toggle checkboxes with one shortcut
 - Sync with a GitHub repository without installing Git: Pull and Push buttons, one commit per Push, a conflicting file keeps your version and saves GitHub's next to it
+- Open tabs are remembered between launches
 - Files changed outside the app (another program, Pull) are reloaded in open tabs, with a prompt if you have unsaved edits
 - Light and dark themes
 
@@ -54,6 +55,9 @@ Not synced: `.git`, `.trash`, `.sync`, `.obsidian`, `node_modules`, `__pycache__
 
 ## Android
 
+> **Status:** the Android build and the Termux runner are experimental. The logic was tested on a computer (phone layout
+> preview and a real helper script), but not yet on a physical device.
+
 The same code builds for Android (Qt 6 for Android, CMake). On a phone the interface switches to one column:
 a file list (button **Files**) and the editor, a row of code keys (Tab, brackets, undo) above the keyboard,
 and a notes folder inside the app that you sync with **Pull** and **Push**. Code runs in Termux: the app sends the file to a small helper script (`termux/notescode-runner.py`)
@@ -86,7 +90,9 @@ src/
 
 ## Roadmap
 
-- Polish after testing on a real phone
+- Test on a real phone and fix what turns up
+- Keep the GitHub token in the Android Keystore
+- Update `[[links]]` when a note is renamed
 
 ## License
 

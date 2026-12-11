@@ -105,6 +105,21 @@ void Vault::setRoot(const QString &path)
     emit rootChanged(m_root);
 }
 
+void Vault::removeEmptyParents(const QString &filePath, const QString &root)
+{
+    const QString rootPath = QDir::cleanPath(QDir(root).absolutePath());
+    QDir dir = QFileInfo(filePath).absoluteDir();
+
+    while (QDir::cleanPath(dir.absolutePath()) != rootPath
+           && QDir::cleanPath(dir.absolutePath()).startsWith(rootPath + QLatin1Char('/'))
+           && dir.isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)) {
+        const QString name = dir.dirName();
+        if (!dir.cdUp() || !dir.rmdir(name)) {
+            break;
+        }
+    }
+}
+
 bool Vault::isValid() const
 {
     return !m_root.isEmpty() && QDir(m_root).exists();

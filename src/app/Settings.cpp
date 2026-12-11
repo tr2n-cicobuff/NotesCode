@@ -122,3 +122,25 @@ QString Settings::termuxToken()
     }
     return token;
 }
+
+QString Settings::sessionVault() const
+{
+    return m_settings.value(QStringLiteral("session/vault")).toString();
+}
+
+QStringList Settings::sessionFiles(int pane) const
+{
+    return m_settings.value(QStringLiteral("session/files%1").arg(pane)).toStringList();
+}
+
+int Settings::sessionCurrent(int pane) const
+{
+    return m_settings.value(QStringLiteral("session/current%1").arg(pane), -1).toInt();
+}
+
+void Settings::setSession(const QString &vault, int pane, const QStringList &files, int current)
+{
+    m_settings.setValue(QStringLiteral("session/vault"), vault);
+    m_settings.setValue(QStringLiteral("session/files%1").arg(pane), files);
+    m_settings.setValue(QStringLiteral("session/current%1").arg(pane), current);
+}

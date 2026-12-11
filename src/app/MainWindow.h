@@ -58,6 +58,10 @@ private slots:
     void startRun(const QString &path, bool askForMissingTool);
 
     void startRemoteRun(const QString &path);
+
+    void saveSession();
+
+    bool restoreSession();
     void stopRun();
 
     void setSplitEditor(bool enabled);

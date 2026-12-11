@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 
 class Settings
 {
@@ -35,6 +36,11 @@ public:
     void setGithubBranch(const QString &branch);
     QString githubToken() const;
     void setGithubToken(const QString &token);
+
+    QString sessionVault() const;
+    QStringList sessionFiles(int pane) const;
+    int sessionCurrent(int pane) const;
+    void setSession(const QString &vault, int pane, const QStringList &files, int current);
 
     QString termuxToken();
 

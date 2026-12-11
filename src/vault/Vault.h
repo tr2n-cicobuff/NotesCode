@@ -33,6 +33,8 @@ public:
 
     Result importPath(const QString &sourcePath, const QString &destDir);
 
+    static void removeEmptyParents(const QString &filePath, const QString &root);
+
     static bool isValidName(const QString &name, QString *reason = nullptr);
 
     static Qt::CaseSensitivity pathCase();
